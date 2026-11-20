@@ -1,0 +1,65 @@
+.nav {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.btn {
+  background: var(--surface-raised, rgba(255, 255, 255, 0.06));
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+.btn:hover:not(:disabled) { color: var(--text-primary); border-color: var(--accent); }
+.btn:disabled { opacity: 0.35; cursor: default; }
+
+/* After the last page */
+.end {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 48px 16px 24px;
+  width: 100%;
+  max-width: 520px;
+}
+
+.endLabel {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.endNext {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 16px 20px;
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.endNext:hover { background: var(--surface-raised, rgba(255, 255, 255, 0.08)); }
+
+.endKicker { font-size: 11px; color: var(--accent); text-transform: uppercase; letter-spacing: 0.08em; }
+.endTitle { font-size: 15px; font-weight: 500; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.endNone { font-size: 13px; color: var(--text-secondary); }
+
+.endPrev {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+.endPrev:hover { color: var(--text-primary); }

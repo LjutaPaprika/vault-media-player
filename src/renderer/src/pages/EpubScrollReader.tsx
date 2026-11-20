@@ -2,6 +2,7 @@
 // volumes that come as EPUB: full-page images read best scrolled, not paginated.
 // Prose books use BookReaderPage.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import ReaderNav, { type ReaderNavProps } from '../components/ReaderNav'
 import { useEscapeKey } from '../hooks/useEscapeKey'
 import styles from './EpubScrollReader.module.css'
 import { sanitiseChapterHtml } from '../utils/bookFrame'
@@ -26,9 +27,13 @@ interface Props {
    * (2.4 = 40% into the third chapter), as last saved.
    */
   startAt?: number
+  /** Manga volumes: the entries either side in the series. */
+  nav?: ReaderNavProps
+  /** Called once, the first time the reader actually scrolls (the volume only counts as opened from then). */
+  onEngaged?: () => void
 }
 
-export default function EpubScrollReader({ filePath, onBack, title: titleProp, isManga, startAt = 0 }: Props): JSX.Element {
+export default function EpubScrollReader({ filePath, onBack, title: titleProp, isManga, startAt = 0, nav, onEngaged }: Props): JSX.Element {
   useEscapeKey(onBack)
   const contentRef                      = useRef<HTMLDivElement>(null)
   const [title,        setTitle]        = useState('')
@@ -85,7 +90,12 @@ export default function EpubScrollReader({ filePath, onBack, title: titleProp, i
     saveTimer.current = setTimeout(save, SAVE_DELAY_MS)
   }, [chapterIdx, chapters.length, save])
 
-  const userInput = useCallback(() => { userMoved.current = true }, [])
+  const engagedRef = useRef(onEngaged)
+  engagedRef.current = onEngaged
+  const userInput = useCallback(() => {
+    if (!userMoved.current) engagedRef.current?.()
+    userMoved.current = true
+  }, [])
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => { if (SCROLL_KEYS.has(e.key)) userInput() }
     window.addEventListener('keydown', onKey)
@@ -151,6 +161,7 @@ export default function EpubScrollReader({ filePath, onBack, title: titleProp, i
           <span className={styles.headerTitle}>{(title && title !== 'Unknown Title') ? title : (titleProp || title || '')}</span>
           {author && <span className={styles.headerAuthor}>{author}</span>}
         </div>
+        {nav && <ReaderNav {...nav} />}
       </div>
 
       <div className={styles.body}>
