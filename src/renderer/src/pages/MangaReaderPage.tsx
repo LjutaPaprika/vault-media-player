@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useEscapeKey } from '../hooks/useEscapeKey'
+import ReaderNav, { ReaderEndCard, type ReaderNavProps } from '../components/ReaderNav'
 import styles from './MangaReaderPage.module.css'
 
 interface Props {
@@ -8,6 +9,13 @@ interface Props {
   onBack: () => void
   /** Page index to open at, where the reader left off; 0 for the start. */
   startPage?: number
+  /** The entries either side in the series, for the header buttons and the end-of-chapter card. */
+  nav?: ReaderNavProps
+  /**
+   * Called once, the first time the reader actually scrolls. Only then does the chapter count as opened:
+   * peeking at one (say via Next) and leaving straight away must not mark it read.
+   */
+  onEngaged?: () => void
 }
 
 /** The reading line: the page crossing this share of the view is "current". */
@@ -55,7 +63,7 @@ const PORTRAIT_COLUMN_PX = 1200
  */
 const SPREAD_COLUMN_PX = PORTRAIT_COLUMN_PX * 2
 
-export default function MangaReaderPage({ filePath, title, onBack, startPage = 0 }: Props): JSX.Element {
+export default function MangaReaderPage({ filePath, title, onBack, startPage = 0, nav, onEngaged }: Props): JSX.Element {
   useEscapeKey(onBack)
   const [pages, setPages] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
@@ -214,7 +222,10 @@ export default function MangaReaderPage({ filePath, title, onBack, startPage = 0
     saveTimer.current = setTimeout(save, SAVE_DELAY_MS)
   }, [locate, save])
 
+  const engagedRef = useRef(onEngaged)
+  engagedRef.current = onEngaged
   const userInput = useCallback(() => {
+    if (!userScrolled.current) engagedRef.current?.()
     userScrolled.current = true
     anchor.current = null
   }, [])
@@ -255,6 +266,7 @@ export default function MangaReaderPage({ filePath, title, onBack, startPage = 0
         {!loading && pages.length > 0 && (
           <span className={styles.pageCount}>p. {current + 1} / {pages.length}</span>
         )}
+        {nav && <ReaderNav {...nav} />}
       </div>
       <div
         className={styles.pages}
@@ -299,6 +311,7 @@ export default function MangaReaderPage({ filePath, title, onBack, startPage = 0
             )}
           </div>
         ))}
+        {nav && !loading && !error && pages.length > 0 && <ReaderEndCard {...nav} />}
       </div>
     </div>
   )

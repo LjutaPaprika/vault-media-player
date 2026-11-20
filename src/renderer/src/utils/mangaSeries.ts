@@ -81,6 +81,25 @@ export function summarize(volumes: MediaItem[], progress: Record<string, VideoPr
   }
 }
 
+/** The folder an entry lives in: one folder per series. */
+function folderOf(filePath: string): string {
+  return filePath.replace(/\\/g, '/').replace(/\/[^/]+$/, '')
+}
+
+/**
+ * The entries either side of `current` in its series, in the same order the series list shows (chapter or
+ * volume number, then name). Extras sit where their number puts them (Ch. 10.5 between 10 and 11).
+ */
+export function seriesNeighbours(items: MediaItem[], current: MediaItem): { prev: MediaItem | null; next: MediaItem | null } {
+  const folder = folderOf(current.filePath)
+  const order = items
+    .filter((i) => folderOf(i.filePath) === folder)
+    .sort((a, b) => (sortKey(a.title) - sortKey(b.title)) || a.title.localeCompare(b.title, undefined, { numeric: true }))
+  const at = order.findIndex((i) => i.filePath === current.filePath)
+  if (at < 0) return { prev: null, next: null }
+  return { prev: order[at - 1] ?? null, next: order[at + 1] ?? null }
+}
+
 /** "3 days ago", "yesterday", "just now", from unix seconds. */
 export function timeAgo(unixSeconds: number): string {
   const s = Math.max(0, Date.now() / 1000 - unixSeconds)

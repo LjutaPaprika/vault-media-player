@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import ReaderNav, { type ReaderNavProps } from '../components/ReaderNav'
 import { useEscapeKey } from '../hooks/useEscapeKey'
 import { mediaUrl } from '../utils/mediaUrl'
 
@@ -6,9 +7,11 @@ interface Props {
   filePath: string
   title?: string
   onBack: () => void
+  /** Manga and comics: the entries either side in the series. */
+  nav?: ReaderNavProps
 }
 
-export default function PDFReaderPage({ filePath, title, onBack }: Props): JSX.Element {
+export default function PDFReaderPage({ filePath, title, onBack, nav }: Props): JSX.Element {
   useEscapeKey(onBack)
   const [loaded, setLoaded] = useState(false)
   const src = mediaUrl(filePath)
@@ -46,6 +49,7 @@ export default function PDFReaderPage({ filePath, title, onBack }: Props): JSX.E
             Loading PDF…
           </span>
         )}
+        {nav && <div style={{ marginLeft: loaded ? 'auto' : 0 }}><ReaderNav {...nav} /></div>}
       </div>
 
       {/* PDF viewer */}

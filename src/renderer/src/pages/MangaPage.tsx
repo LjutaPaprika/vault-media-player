@@ -13,7 +13,8 @@ import { useAppStore, useOpenRequest } from '../store/appStore'
 import { startPosition, watchState } from '../utils/resume'
 import { isExtra } from '../utils/readingEntries'
 import { isSeriesComplete } from '../utils/seriesComplete'
-import { cleanDisplayTitle, summarize } from '../utils/mangaSeries'
+import { cleanDisplayTitle, seriesNeighbours, summarize, unitOf } from '../utils/mangaSeries'
+import type { ReaderNavProps, ReaderNavTarget } from '../components/ReaderNav'
 import { newestNumber, newestOnDrive, orderWatched, releaseStatus, watchNote, type WatchInfo } from '../utils/watchlist'
 import { CheckButton } from '../components/WatchControls'
 import controls from '../components/WatchControls.module.css'
@@ -146,13 +147,21 @@ export default function MangaPage({
 
   const ext = (path: string): string => path.slice(path.lastIndexOf('.')).toLowerCase()
 
-  /** Opens an entry in the reader its format needs, starting at `at`. */
-  function openEntry(vol: MediaItem, at: number): void {
-    setStartAt(at)
+  /** Records an entry as opened: it shows as read, or in progress if left partway. */
+  function markOpenedNow(vol: MediaItem): void {
     window.api.library.markOpened(vol.filePath)
     setLastOpenedMap((prev) => ({ ...prev, [vol.filePath]: Math.floor(Date.now() / 1000) }))
+  }
+
+  /**
+   * Opens an entry in the reader its format needs, starting at `at`. A chapter only counts as opened once it is
+   * actually scrolled (the reader reports that), so peeking at one and backing out leaves it unread. PDFs show in
+   * an embedded viewer whose scrolling the app can't see, so they still count from the moment they open.
+   */
+  function openEntry(vol: MediaItem, at: number): void {
+    setStartAt(at)
     if (ext(vol.filePath) === '.epub') setSelectedBook(vol)
-    else if (ext(vol.filePath) === '.pdf') setSelectedPdf(vol)
+    else if (ext(vol.filePath) === '.pdf') { markOpenedNow(vol); setSelectedPdf(vol) }
     else setSelectedCbz(vol)
   }
 
@@ -170,13 +179,34 @@ export default function MangaPage({
     return true
   })
 
+  /**
+   * Previous / next entry of the series being read, for the reader's header and end-of-chapter card. Opening one
+   * starts it where it was left (or at the beginning); the reader saves the current entry as it closes.
+   */
+  function navFor(vol: MediaItem): ReaderNavProps {
+    const { prev, next } = seriesNeighbours(items, vol)
+    const unit = unitOf(items.filter((i) => getSeriesName(i.filePath) === getSeriesName(vol.filePath))).singular
+    const target = (v: MediaItem | null): ReaderNavTarget | null => v && {
+      label: cleanDisplayTitle(v.title),
+      onOpen: () => {
+        setSelectedCbz(null); setSelectedPdf(null); setSelectedBook(null)
+        setProgressTick((n) => n + 1)
+        openEntry(v, startPosition(watchState(progress[v.filePath], 0, category)))
+      }
+    }
+    return { prev: target(prev), next: target(next), unit }
+  }
+
   if (selectedCbz) {
     return (
       <MangaReaderPage
+        key={selectedCbz.filePath}
         filePath={selectedCbz.filePath}
         title={selectedCbz.title}
         startPage={startAt}
         onBack={closeReader}
+        nav={navFor(selectedCbz)}
+        onEngaged={() => markOpenedNow(selectedCbz)}
       />
     )
   }
@@ -184,9 +214,11 @@ export default function MangaPage({
   if (selectedPdf) {
     return (
       <PDFReaderPage
+        key={selectedPdf.filePath}
         filePath={selectedPdf.filePath}
         title={selectedPdf.title}
         onBack={closeReader}
+        nav={navFor(selectedPdf)}
       />
     )
   }
@@ -196,9 +228,12 @@ export default function MangaPage({
       <EpubScrollReader
         filePath={selectedBook.filePath}
         title={selectedBook.title}
+        key={selectedBook.filePath}
         isManga
         startAt={startAt}
         onBack={closeReader}
+        nav={navFor(selectedBook)}
+        onEngaged={() => markOpenedNow(selectedBook)}
       />
     )
   }
