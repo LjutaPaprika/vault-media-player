@@ -1,0 +1,18 @@
+; The XInput exports, at Windows' own ordinals (100+ are looked up by number, not name).
+; One file covers xinput1_4.dll, xinput1_3.dll, xinput9_1_0.dll (and 1_1 / 1_2).
+EXPORTS
+  XInputGetState = vx_GetState @2
+  XInputSetState = vx_SetState @3
+  XInputGetCapabilities = vx_GetCapabilities @4
+  XInputEnable = vx_Enable @5
+  XInputGetDSoundAudioDeviceGuids = vx_GetDSoundAudioDeviceGuids @6
+  XInputGetBatteryInformation = vx_GetBatteryInformation @7
+  XInputGetKeystroke = vx_GetKeystroke @8
+  XInputGetAudioDeviceIds = vx_GetAudioDeviceIds @10
+  XInputGetStateEx = vx_GetStateEx @100 NONAME
+  XInputWaitForGuideButton = vx_WaitForGuideButton @101 NONAME
+  XInputCancelGuideButtonWait = vx_CancelGuideButtonWait @102 NONAME
+  XInputPowerOffController = vx_PowerOffController @103 NONAME
+  XInputGetBaseBusInformation = vx_GetBaseBusInformation @104 NONAME
+  XInputGetCapabilitiesEx = vx_GetCapabilitiesEx @108 NONAME
+  VaultPadXInputVersion @200

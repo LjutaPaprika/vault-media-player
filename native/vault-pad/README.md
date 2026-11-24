@@ -35,6 +35,29 @@ SDL is downloaded at a pinned version and checked against its SHA-256; the resul
 `resources/<platform>/vault-pad/` (not in git), which the packaged app carries. `build:win` and `deploy` run it
 first.
 
+## The XInput library (native/vault-xinput)
+
+`vault-xinput.dll` is copied, as `xinput1_4.dll` (or `xinput1_3.dll` / `xinput9_1_0.dll`, whichever the
+program loads), next to a game's or emulator's program, which then loads it instead of Windows' copy. It
+exports Windows' XInput functions at Windows' own ordinals (100 and 108 are looked up by number) and:
+- passes every call about a real Xbox controller to Windows' XInput, untouched;
+- runs SDL on one thread of its own (started on the first XInput call, never from DllMain) and offers every other
+  controller in the free slots, as an Xbox pad (045e:02ff, how SDL-based emulators already saw the user's Xbox
+  pad), with rumble;
+- sends XInput calls made by its own SDL straight to Windows' XInput (it may itself be the library SDL loads);
+- leaves Raw Input, WGI and GameInput off in its SDL (Raw Input registration is per process and would fight
+  the program's own), and sets its hints at override priority so the program's SDL_* environment can't change
+  them.
+One file, SDL and the C runtime linked in, about 1.9 MB; imports only Windows' own libraries. `VAULT_XINPUT_LOG`
+set to a file path logs what it does.
+
+Lesson from the first emulator test: the SDL thread must publish the pad state on every pass. It once waited
+for 8 ms without events before publishing; a controller sends events nonstop (its sticks wobble), so presses
+arrived late, went missing or stuck.
+
+Status: gopher64 (N64) works with the Steam Controller. Placing the file is by hand for now (backup, add only
+where none exists, fingerprint recorded); Vault managing it per game is still to come.
+
 Notes:
 - While the helper has a Steam Controller open, its built-in mouse mode is off (its trackpads report nothing
   through SDL's gamepad interface).

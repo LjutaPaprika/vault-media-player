@@ -1,11 +1,15 @@
-// Builds Vault Pad (native/vault-pad), the controller helper, into resources/<platform>/vault-pad/, which the
-// packaged app carries (electron-builder extraResources). SDL3 is downloaded at a pinned version and checked
-// against its published SHA-256 before use; the download is cached in node_modules/.cache/vault-pad.
+// Builds Vault Pad into resources/<platform>/vault-pad/, which the packaged app carries (electron-builder
+// extraResources):
+// - the controller helper (native/vault-pad), with SDL3's library beside it;
+// - on Windows, vault-xinput.dll (native/vault-xinput): the XInput library placed in a game's or emulator's
+//   folder, with SDL built from source and linked in, so it is one self-contained file.
+// SDL3 is downloaded at a pinned version and checked against its published SHA-256 before use; downloads and
+// the SDL build are cached in node_modules/.cache/vault-pad.
 //
 //   node scripts/build-vault-pad.mjs
 //
-// Windows: needs the Visual Studio Build Tools (C++). macOS: needs the Xcode command line tools; builds one
-// universal binary (arm64 + x86_64) into both resources/mac-arm64 and resources/mac-x64.
+// Windows: needs the Visual Studio Build Tools (C++; they include CMake and Ninja). macOS: needs the Xcode
+// command line tools; builds one universal helper (arm64 + x86_64) into both resources/mac-arm64 and mac-x64.
 
 import { createHash } from 'crypto'
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
@@ -15,7 +19,9 @@ import { execFileSync } from 'child_process'
 const SDL_VERSION = '3.4.20'
 const ASSETS = {
   win32: { file: `SDL3-devel-${SDL_VERSION}-VC.zip`, sha256: '1ec3009655ee37b1f73e52b3b120acc5afd8abaf9532f3303b1bf1dfe91b5969' },
-  darwin: { file: `SDL3-${SDL_VERSION}.dmg`, sha256: '36b7e4cefcf7d55d227b3df5e686f8f33ab34193173a976445d1b57c80009e44' }
+  darwin: { file: `SDL3-${SDL_VERSION}.dmg`, sha256: '36b7e4cefcf7d55d227b3df5e686f8f33ab34193173a976445d1b57c80009e44' },
+  // the source, for the static build linked into vault-xinput.dll
+  source: { file: `SDL3-${SDL_VERSION}.zip`, sha256: '9850235fa6c9e99631dbe6f30dd620e4fba2e9c879b551a8c479e505e9e3f617' }
 }
 
 const root = new URL('..', import.meta.url).pathname.replace(/^\/([a-z]:)/i, '$1')
@@ -40,12 +46,56 @@ async function fetchSdl(asset) {
   return path
 }
 
-function findVcvars() {
+function findVs() {
   const vswhere = join(process.env['ProgramFiles(x86)'] ?? 'C:\\Program Files (x86)', 'Microsoft Visual Studio', 'Installer', 'vswhere.exe')
   const install = execFileSync(vswhere, ['-latest', '-products', '*', '-requires', 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64', '-property', 'installationPath'], { encoding: 'utf8' }).trim()
   const vcvars = join(install, 'VC', 'Auxiliary', 'Build', 'vcvars64.bat')
   if (!install || !existsSync(vcvars)) throw new Error('Visual Studio Build Tools with the C++ workload are needed')
-  return vcvars
+  const cmakeDir = join(install, 'Common7', 'IDE', 'CommonExtensions', 'Microsoft', 'CMake')
+  return { vcvars, cmake: join(cmakeDir, 'CMake', 'bin'), ninja: join(cmakeDir, 'Ninja') }
+}
+
+/** Runs commands in a shell set up for MSVC, with CMake and Ninja on the PATH. */
+function msvc(commands) {
+  const vs = findVs()
+  // CMake and Ninja go on the PATH through the environment: a `set PATH=...%PATH%` in the same command line
+  // would be expanded before vcvars runs, and undo it
+  const env = { ...process.env, PATH: `${vs.cmake};${vs.ninja};${process.env.PATH ?? ''}` }
+  const cmd = [`call "${vs.vcvars}" >nul`, ...commands].join(' && ')
+  execFileSync('cmd.exe', ['/d', '/s', '/c', `"${cmd}"`], { stdio: 'inherit', windowsVerbatimArguments: true, env })
+}
+
+/** SDL from source as a static library: controllers only (no audio, video, rendering...), static C runtime. */
+async function buildStaticSdl() {
+  const zip = await fetchSdl(ASSETS.source)
+  const srcRoot = join(cache, 'src')
+  const srcDir = join(srcRoot, `SDL3-${SDL_VERSION}`)
+  if (!existsSync(srcDir)) { mkdirSync(srcRoot, { recursive: true }); execFileSync('tar', ['-xf', zip, '-C', srcRoot], { stdio: 'inherit' }) }
+  const build = join(cache, 'sdl-static')
+  if (!existsSync(join(build, 'SDL3-static.lib'))) {
+    const off = ['AUDIO', 'VIDEO', 'GPU', 'RENDER', 'CAMERA', 'HAPTIC', 'POWER', 'DIALOG', 'TRAY'].map((o) => `-DSDL_${o}=OFF`).join(' ')
+    msvc([
+      `cmake -S "${srcDir}" -B "${build}" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded` +
+        ` -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DSDL_INSTALL=OFF ${off} -DSDL_JOYSTICK=ON -DSDL_HIDAPI=ON -DSDL_SENSOR=ON`,
+      `cmake --build "${build}"`
+    ])
+  }
+  return { include: join(srcDir, 'include'), build }
+}
+
+/** vault-xinput.dll: one self-contained file (SDL and the C runtime linked in) for game folders. */
+async function buildXinput(out) {
+  const sdl = await buildStaticSdl()
+  const dir = join(root, 'native', 'vault-xinput')
+  const obj = join(cache, 'xinput-obj')
+  mkdirSync(obj, { recursive: true })
+  const libs = 'user32.lib gdi32.lib winmm.lib imm32.lib ole32.lib oleaut32.lib version.lib uuid.lib advapi32.lib setupapi.lib shell32.lib cfgmgr32.lib hid.lib'
+  msvc([
+    `rc /nologo /fo "${join(obj, 'vault-xinput.res')}" "${join(dir, 'vault-xinput.rc')}"`,
+    `cl /nologo /O2 /W4 /WX /MT /utf-8 /LD "${join(dir, 'vault-xinput.c')}" /Fo"${obj}\\\\" /I"${sdl.include}" /I"${join(sdl.build, 'include')}" /I"${join(sdl.build, 'include-revision')}"` +
+      ` /link /DEF:"${join(dir, 'vault-xinput.def')}" "${join(obj, 'vault-xinput.res')}" /LIBPATH:"${sdl.build}" SDL3-static.lib ${libs}` +
+      ` /OPT:REF /OPT:ICF /IMPLIB:"${join(obj, 'vault-xinput.lib')}" /OUT:"${join(out, 'vault-xinput.dll')}"`
+  ])
 }
 
 async function buildWindows() {
@@ -56,14 +106,13 @@ async function buildWindows() {
   const obj = join(cache, 'obj')
   mkdirSync(out, { recursive: true })
   mkdirSync(obj, { recursive: true })
-  const cmd = [
-    `call "${findVcvars()}" >nul`,
+  msvc([
     `cl /nologo /O2 /W4 /WX /MT /utf-8 "${src}" /Fo"${obj}\\\\" /I"${join(sdlDir, 'include')}"` +
       ` /link /LIBPATH:"${join(sdlDir, 'lib', 'x64')}" SDL3.lib /SUBSYSTEM:CONSOLE /OUT:"${join(out, 'vault-pad.exe')}"`
-  ].join(' && ')
-  execFileSync('cmd.exe', ['/d', '/s', '/c', `"${cmd}"`], { stdio: 'inherit', windowsVerbatimArguments: true })
+  ])
   cpSync(join(sdlDir, 'lib', 'x64', 'SDL3.dll'), join(out, 'SDL3.dll'))
   cpSync(join(sdlDir, 'LICENSE.txt'), join(out, 'SDL3-LICENSE.txt'))
+  await buildXinput(out)
   console.log(`built ${out}`)
 }
 
