@@ -82,6 +82,13 @@
   opacity: 0.88;
 }
 
+.btn:disabled,
+.btn:disabled:hover,
+.btnSecondary:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 .btnSecondary {
   background: var(--bg-elevated);
   color: var(--text-primary);
@@ -407,3 +414,98 @@
 .btnReset:hover {
   color: var(--text-primary);
 }
+
+/* Controller add-on list (Vault Pad) */
+.addonList {
+  display: flex;
+  flex-direction: column;
+}
+
+/* 8 rows of 44px plus their 1px dividers */
+.addonScroll {
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 6px;
+}
+
+.addonRow,
+.addonFooter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.addonFooter {
+  justify-content: space-between;
+  padding-top: 10px;
+}
+
+.addonName {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.addonKind {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.addonWarn {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(255, 170, 0, 0.16);
+  color: #ffb52e;
+  cursor: help;
+}
+
+.addonNote {
+  min-width: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.switch {
+  flex: none;
+  position: relative;
+  width: 38px;
+  height: 22px;
+  border-radius: 11px;
+  border: none;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.14);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.switchOn { background: var(--accent); }
+.switch:disabled { opacity: 0.4; cursor: default; }
+
+.knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.15s;
+}
+
+.switchOn .knob { transform: translateX(16px); }

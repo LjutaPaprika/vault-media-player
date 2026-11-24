@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useController } from '../hooks/useController'
 import PosterModal, {
   Actions, Chip, Chips, CloseIcon, PlayIcon, PrimaryButton, SecondaryButton,
@@ -26,6 +26,8 @@ interface Props {
   launchError: string | null
   hasFail: boolean
   closing: boolean
+  /** A PC game on Windows: its program, for the controller add-on section (null hides it). */
+  addonExe?: string | null
   onCancel: () => void
   onLaunch: () => void
 }
@@ -69,14 +71,87 @@ function overallStatus(rows: CompareRow[] | null): { status: Status; text: strin
   return { status: 'ok', text: 'Ready to play on this PC' }
 }
 
+// ── The controller add-on (main/padAddon.ts): Vault's XInput library beside the game's program ──
+
+interface Addon {
+  /** null while it is being checked */
+  status: PadAddonStatus | null
+  busy: boolean
+  error: string | null
+  toggle: () => void
+}
+
+function usePadAddon(exe: string | null | undefined): Addon {
+  const [status, setStatus] = useState<PadAddonStatus | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const state = useRef({ status, busy })
+  state.current = { status, busy }
+
+  useEffect(() => {
+    if (!exe) return
+    let live = true
+    void window.api.padAddon.gameStatus(exe).then((r) => { if (live && r.ok) setStatus(r.status) })
+    return () => { live = false }
+  }, [exe])
+
+  const toggle = useCallback(async () => {
+    const s = state.current
+    if (!exe || !s.status || s.busy || (!s.status.on && s.status.problems.length)) return
+    setBusy(true)
+    setError(null)
+    const r = await window.api.padAddon.setGame(exe, !s.status.on)
+    setBusy(false)
+    if (!r.ok) { setError(r.error); return }
+    setStatus(r.status)
+    if (r.kept.length) setError(r.kept.some((k) => k.why.includes('in use')) ? 'Close the game first' : 'A file was left in place')
+  }, [exe])
+
+  return { status, busy, error, toggle: () => { void toggle() } }
+}
+
+/** One line: "Any controller", a hint that X toggles it, and an on/off switch. Always the same height. */
+function AddonRow({ addon }: { addon: Addon }): JSX.Element {
+  const s = addon.status
+  const on = !!s?.on
+  const blocked = !!s && !s.on && s.problems.length > 0
+  const why = blocked ? s!.problems.join(' ') : undefined
+  return (
+    <div className={styles.addonRow}>
+      <span className={styles.addonLabel}>
+        Any controller
+        {s?.warnings.length ? <span className={styles.addonWarn} title={s.warnings.join(' ')}>!</span> : null}
+        <span className={styles.addonHint}>X to toggle</span>
+      </span>
+      {addon.error && <span className={styles.addonError} title={addon.error}>{addon.error}</span>}
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-label="Any controller"
+        title={why}
+        className={`${styles.switch} ${on ? styles.switchOn : ''}`}
+        disabled={!s || addon.busy || blocked}
+        onClick={addon.toggle}
+      >
+        <span className={styles.knob} />
+      </button>
+    </div>
+  )
+}
+
 /** Launch confirmation for a game: cover, playtime and a system check. */
 export default function GameLaunchModal(p: Props): JSX.Element {
   const overall = overallStatus(p.comparison)
+  const addon = usePadAddon(p.addonExe)
+  const addonRef = useRef(addon)
+  addonRef.current = addon
 
-  // A gamepad: A plays, B closes.
-  const { resetState } = useController({ onButton: (btn) => {
+  // A gamepad: A plays, B closes, X switches the controller add-on.
+  const { resetState } = useController({ extended: true, onButton: (btn) => {
     if (btn === 'confirm') p.onLaunch()
     if (btn === 'back') p.onCancel()
+    if (btn === 'x' && p.addonExe) addonRef.current.toggle()
   } })
   // Swallow the press that opened the modal so it doesn't launch the game too.
   useEffect(() => { resetState() }, [])
@@ -96,6 +171,7 @@ export default function GameLaunchModal(p: Props): JSX.Element {
       <SpecList rows={p.comparison} />
       {p.warning && <div className={styles.notice}>{p.warning}</div>}
       {p.launchError && <div className={`${styles.notice} ${styles.noticeError}`}>{p.launchError}</div>}
+      {p.addonExe && <AddonRow addon={addon} />}
       <Spacer />
       <Actions>
         <SecondaryButton onClick={p.onCancel}><CloseIcon />Cancel</SecondaryButton>

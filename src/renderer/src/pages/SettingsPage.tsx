@@ -436,6 +436,92 @@ function YouTubeCookies(): JSX.Element {
   )
 }
 
+/** Vault Pad's controller add-on (main/padAddon.ts): every emulator it serves and every game it is on for. */
+function ControllerAddon(): JSX.Element {
+  const [entries, setEntries] = useState<PadAddonEntry[] | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)        // the entry being switched
+  const [confirmAll, setConfirmAll] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+
+  const load = async (): Promise<void> => {
+    const r = await window.api.padAddon.list()
+    if (r.ok) { setEntries(r.entries); setError(null) } else setError(r.error)
+  }
+  useEffect(() => { void load() }, [])
+
+  async function toggle(e: PadAddonEntry): Promise<void> {
+    const on = !e.status.on
+    setBusy(`${e.kind}:${e.key}`)
+    setMessage(null)
+    const r = e.kind === 'game' ? await window.api.padAddon.setGame(e.key, on) : await window.api.padAddon.setEmulator(e.key, on)
+    setBusy(null)
+    if (!r.ok) setMessage(r.error)
+    else if (r.kept.length) setMessage(r.kept.some((k) => k.why.includes('in use')) ? `${e.label}: close it first.` : `${e.label}: a file was left in place.`)
+    await load()
+  }
+
+  async function removeAll(): Promise<void> {
+    setBusy('all')
+    const r = await window.api.padAddon.removeAll()
+    setBusy(null)
+    setConfirmAll(false)
+    if (!r.ok) setMessage(r.error)
+    else setMessage(`Removed from ${r.removed.length}.${r.kept.length ? ` ${r.kept.length} left in place (in use or changed).` : ''}`)
+    await load()
+  }
+
+  if (error) return <p className={styles.statusError}>{error}</p>
+  if (!entries) return <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>Loading…</p>
+  const onCount = entries.filter((e) => e.status.on).length
+
+  return (
+    <div className={styles.addonList}>
+      {/* eight rows show at a time; the rest scroll */}
+      <div className={styles.addonScroll}>
+      {entries.map((e) => {
+        const id = `${e.kind}:${e.key}`
+        const blocked = !e.status.on && (!e.installed || e.status.problems.length > 0)
+        const why = !e.installed ? 'Not on the drive.' : e.status.problems.join(' ')
+        return (
+          <div key={id} className={styles.addonRow}>
+            <span className={styles.addonName}>
+              {e.label}
+              {e.kind === 'game' && <span className={styles.addonKind}>game</span>}
+              {e.status.warnings.length > 0 && <span className={styles.addonWarn} title={e.status.warnings.join(' ')}>!</span>}
+            </span>
+            {blocked && <span className={styles.addonNote} title={why}>{why}</span>}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={e.status.on}
+              aria-label={e.label}
+              title={blocked ? why : e.status.files.join(', ')}
+              className={`${styles.switch} ${e.status.on ? styles.switchOn : ''}`}
+              disabled={blocked || busy !== null}
+              onClick={() => void toggle(e)}
+            >
+              <span className={styles.knob} />
+            </button>
+          </div>
+        )
+      })}
+      </div>
+      <div className={styles.addonFooter}>
+        <span className={styles.addonNote}>{message ?? 'Turn it on for a PC game from the game\'s launch window.'}</span>
+        {confirmAll ? (
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button className={styles.btnSecondary} onClick={() => setConfirmAll(false)} disabled={busy !== null}>Cancel</button>
+            <button className={styles.btn} onClick={() => void removeAll()} disabled={busy !== null}>Remove from {onCount}</button>
+          </div>
+        ) : (
+          <button className={styles.btnSecondary} onClick={() => setConfirmAll(true)} disabled={busy !== null || onCount === 0}>Remove from all</button>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function HwdecSelector(): JSX.Element {
   const [value, setValue] = useState('off')
 
@@ -513,6 +599,18 @@ export default function SettingsPage(): JSX.Element {
             <ColorSetting label="Movie genre pill" settingsKey="genrePill" cssVar="--genre-pill" defaultColor={DEFAULT_GENRE_PILL} />
           </div>
         </section>
+
+        {/* Controller add-on (Vault Pad), Windows only */}
+        {window.api.platform === 'win32' && (
+          <section className={`${styles.section} ${styles.sectionFull}`}>
+            <h2 className={styles.sectionTitle}>Controller Add-on</h2>
+            <p className={styles.sectionDesc}>
+              Any controller (PlayStation, Switch, Steam Controller...) works as an Xbox controller in these, with no
+              Steam: Vault adds one file beside the program, never replacing anything, and removes it when switched off.
+            </p>
+            <ControllerAddon />
+          </section>
+        )}
 
         {/* Left column: Keyboard Shortcuts + Hardware Decoding stacked */}
         <div className={styles.columnStack}>

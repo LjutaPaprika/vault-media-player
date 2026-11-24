@@ -51,7 +51,8 @@ import { watchKey } from './watchlistKey'
 import { lookupSeries } from './mangaUpdates'
 import { getEpubInfo, readEpubChapter } from './epubReader'
 import { scanLibrary, findPoster, findNamedPoster } from './scanner'
-import { openVideo, openAudio, launchGame, getToolPath, openWithSystem } from './launcher'
+import { openVideo, openAudio, launchGame, getToolPath, openWithSystem, getEmulatorPath } from './launcher'
+import { registerPadAddonIpc } from './padAddonHost'
 import { playtimeEvents } from './playtime'
 import { readGameRequirements } from './gameRequirements'
 import { getHomeData } from './home'
@@ -957,6 +958,9 @@ export function registerIpcHandlers(win: BrowserWindow): void {
     await launchGame(filePath, platform, resolveLibraryRoot())
     setLastOpened(filePath)
   })
+
+  // Vault Pad's controller add-on, per game and per emulator (main/padAddon.ts)
+  registerPadAddonIpc(resolveLibraryRoot, getEmulatorPath)
 
   // Bridge playtime saves to the renderer so games views can refresh in place
   // without a manual scan: 'saved' ~10 s after the game closes (its first
