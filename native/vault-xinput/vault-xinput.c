@@ -97,6 +97,7 @@ typedef struct {
 
 static CRITICAL_SECTION lock;
 static Virtual pads[MAX_VIRTUAL];
+static Virtual standbyPad; // controller 1 at rest while nothing is connected (see virtualAt)
 static int slotOwner[SLOTS] = { -1, -1, -1, -1 }; // index into pads, or -1
 static bool realConnected[SLOTS];
 static volatile LONG started;
@@ -232,6 +233,8 @@ static void addPad(SDL_JoystickID id) {
     pads[i].id = id;
     pads[i].pad = g;
     pads[i].slot = -1;
+    // packet numbers carry on from the standby pad's, so a program reading slot 0 always sees the hand-over
+    pads[i].state.dwPacketNumber = standbyPad.state.dwPacketNumber + 1;
     faceBits(g, pads[i].face);
     readPad(&pads[i]);
     assignSlots();
@@ -253,6 +256,8 @@ static void removePad(SDL_JoystickID id) {
   for (int i = 0; i < MAX_VIRTUAL; i++) {
     if (!pads[i].used || pads[i].id != id) continue;
     g = pads[i].pad;
+    // and back: if standby takes over, its state at rest arrives as a new packet (no button left held)
+    if (pads[i].state.dwPacketNumber >= standbyPad.state.dwPacketNumber) standbyPad.state.dwPacketNumber = pads[i].state.dwPacketNumber + 1;
     pads[i].used = false;
     pads[i].pad = NULL;
     assignSlots();
@@ -364,11 +369,20 @@ static void ensureStarted(void) {
 
 static bool onSdlThread(void) { return sdlThreadId != 0 && GetCurrentThreadId() == sdlThreadId; }
 
-/** The virtual pad answering in this slot, or NULL (call with the lock held). */
+// Controller 1 on standby: while no controller at all is connected (no real Xbox pad, no other pad), slot 0
+// answers as a connected pad at rest. Many programs (Dolphin among them) only look for controllers when
+// Windows announces a new device, and a wireless controller waking up announces nothing (its receiver stays
+// plugged in), so one turned on after the program started would otherwise never be seen. A pad that connects
+// takes slot 0 over; a real Xbox pad ends the standby. (standbyPad is declared with the shared state above.)
+
+/** The virtual pad answering in this slot (the standby one included), or NULL (call with the lock held). */
 static Virtual *virtualAt(DWORD slot) {
   if (slot >= SLOTS) return NULL;
   int o = slotOwner[slot];
-  return o >= 0 && pads[o].used ? &pads[o] : NULL;
+  if (o >= 0 && pads[o].used) return &pads[o];
+  if (slot != 0) return NULL;
+  for (int s = 0; s < SLOTS; s++) if (realConnected[s] || slotOwner[s] >= 0) return NULL;
+  return &standbyPad;
 }
 
 // ── Exports ──

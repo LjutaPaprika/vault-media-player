@@ -44,6 +44,9 @@ exports Windows' XInput functions at Windows' own ordinals (100 and 108 are look
 - runs SDL on one thread of its own (started on the first XInput call, never from DllMain) and offers every other
   controller in the free slots, as an Xbox pad (045e:02ff, how SDL-based emulators already saw the user's Xbox
   pad), with rumble;
+- keeps controller 1 on standby (connected, at rest) while nothing at all is connected, because many programs
+  (Dolphin among them) only look for controllers when Windows announces a new device, and a wireless pad
+  waking up announces nothing; a pad that connects takes slot 0 over, a real Xbox pad ends the standby;
 - sends XInput calls made by its own SDL straight to Windows' XInput (it may itself be the library SDL loads);
 - leaves Raw Input, WGI and GameInput off in its SDL (Raw Input registration is per process and would fight
   the program's own), and sets its hints at override priority so the program's SDL_* environment can't change
@@ -55,7 +58,8 @@ Lesson from the first emulator test: the SDL thread must publish the pad state o
 for 8 ms without events before publishing; a controller sends events nonstop (its sticks wobble), so presses
 arrived late, went missing or stuck.
 
-Status: gopher64 (N64) works with the Steam Controller. Placing the file is by hand for now (backup, add only
+Status: gopher64 (N64) and Dolphin (Super Smash Bros. Brawl, GameCube pad) work with the Steam Controller,
+including one turned on after the game started. Placing the file is by hand for now (backup, add only
 where none exists, fingerprint recorded); Vault managing it per game is still to come.
 
 Notes:
