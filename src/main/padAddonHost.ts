@@ -49,7 +49,12 @@ export function registerPadAddonIpc(resolveRoot: () => string, emulatorExe: (dri
 
   ipcMain.handle('padAddon:gameStatus', (_e, exe: string) => {
     if (!supported) return { ok: false, error: 'unsupported' }
-    return reply(() => ({ status: addon.status(context(resolveRoot()), game(exe)) }))
+    return reply(() => {
+      const ctx = context(resolveRoot())
+      // Vault's own file already in this game's folder (placed before it was recorded) shows as on, right away
+      addon.adopt(ctx, [], [exe], false)
+      return { status: addon.status(ctx, game(exe)) }
+    })
   })
 
   ipcMain.handle('padAddon:setGame', (_e, exe: string, on: boolean) => {

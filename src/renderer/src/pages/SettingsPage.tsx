@@ -440,8 +440,8 @@ function YouTubeCookies(): JSX.Element {
 function ControllerAddon(): JSX.Element {
   const [entries, setEntries] = useState<PadAddonEntry[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [confirming, setConfirming] = useState<string | null>(null)   // entry key, or 'all'
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState<string | null>(null)        // the entry being switched
+  const [confirmAll, setConfirmAll] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
 
   const load = async (): Promise<void> => {
@@ -450,83 +450,72 @@ function ControllerAddon(): JSX.Element {
   }
   useEffect(() => { void load() }, [])
 
-  const keptText = (kept: { file: string; why: string }[]): string => kept.map((k) => `${k.file} was kept: ${k.why}.`).join(' ')
-
-  async function set(e: PadAddonEntry, on: boolean): Promise<void> {
-    setBusy(true)
+  async function toggle(e: PadAddonEntry): Promise<void> {
+    const on = !e.status.on
+    setBusy(`${e.kind}:${e.key}`)
     setMessage(null)
     const r = e.kind === 'game' ? await window.api.padAddon.setGame(e.key, on) : await window.api.padAddon.setEmulator(e.key, on)
-    setBusy(false)
-    setConfirming(null)
+    setBusy(null)
     if (!r.ok) setMessage(r.error)
-    else setMessage(r.kept.length ? keptText(r.kept) : `${e.label}: ${on ? 'on' : 'off'}.`)
+    else if (r.kept.length) setMessage(r.kept.some((k) => k.why.includes('in use')) ? `${e.label}: close it first.` : `${e.label}: a file was left in place.`)
     await load()
   }
 
   async function removeAll(): Promise<void> {
-    setBusy(true)
+    setBusy('all')
     const r = await window.api.padAddon.removeAll()
-    setBusy(false)
-    setConfirming(null)
+    setBusy(null)
+    setConfirmAll(false)
     if (!r.ok) setMessage(r.error)
-    else setMessage(`Removed ${r.removed.length} file${r.removed.length === 1 ? '' : 's'}.${r.kept.length ? ' ' + keptText(r.kept) : ''}`)
+    else setMessage(`Removed from ${r.removed.length}.${r.kept.length ? ` ${r.kept.length} left in place (in use or changed).` : ''}`)
     await load()
   }
 
   if (error) return <p className={styles.statusError}>{error}</p>
   if (!entries) return <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>Loading…</p>
   const onCount = entries.filter((e) => e.status.on).length
-  const row: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 12, padding: '9px 0', borderTop: '1px solid rgba(255,255,255,0.06)' }
-  const small: React.CSSProperties = { fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.4, overflowWrap: 'anywhere' }
-  const pill = (on: boolean): React.CSSProperties => ({
-    fontSize: 10, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', padding: '2px 6px', borderRadius: 4,
-    background: on ? 'rgba(90,191,106,0.16)' : 'rgba(255,255,255,0.07)', color: on ? '#6fd17e' : 'var(--text-secondary)'
-  })
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column' }}>
-      {entries.map((e) => (
-        <div key={`${e.kind}:${e.key}`} style={row}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 3, flex: 1, minWidth: 0 }}>
-            <span style={{ fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', gap: 8 }}>
-              {e.label} <span style={pill(e.status.on)}>{e.status.on ? 'On' : 'Off'}</span>
-              {e.kind === 'game' && <span style={{ ...small, fontWeight: 400 }}>game</span>}
+    <div className={styles.addonList}>
+      {/* eight rows show at a time; the rest scroll */}
+      <div className={styles.addonScroll}>
+      {entries.map((e) => {
+        const id = `${e.kind}:${e.key}`
+        const blocked = !e.status.on && (!e.installed || e.status.problems.length > 0)
+        const why = !e.installed ? 'Not on the drive.' : e.status.problems.join(' ')
+        return (
+          <div key={id} className={styles.addonRow}>
+            <span className={styles.addonName}>
+              {e.label}
+              {e.kind === 'game' && <span className={styles.addonKind}>game</span>}
+              {e.status.warnings.length > 0 && <span className={styles.addonWarn} title={e.status.warnings.join(' ')}>!</span>}
             </span>
-            {confirming === e.key ? (
-              <>
-                {e.status.files.map((f) => <span key={f} style={small}>Adds <code>{f.split('/').pop()}</code> to <code>{f.split('/').slice(0, -1).join('/')}</code></span>)}
-                {e.status.warnings.map((w) => <span key={w} style={{ ...small, color: '#ffb52e' }}>{w}</span>)}
-              </>
-            ) : (
-              <span style={small}>
-                {!e.installed ? 'Not on the drive.'
-                  : e.status.on ? e.status.files.join(', ')
-                    : e.status.problems.length ? e.status.problems.join(' ') : `Would add ${e.status.files.join(', ')}`}
-              </span>
-            )}
+            {blocked && <span className={styles.addonNote} title={why}>{why}</span>}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={e.status.on}
+              aria-label={e.label}
+              title={blocked ? why : e.status.files.join(', ')}
+              className={`${styles.switch} ${e.status.on ? styles.switchOn : ''}`}
+              disabled={blocked || busy !== null}
+              onClick={() => void toggle(e)}
+            >
+              <span className={styles.knob} />
+            </button>
           </div>
-          {confirming === e.key ? (
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button className={styles.btnSecondary} onClick={() => setConfirming(null)} disabled={busy}>Cancel</button>
-              <button className={styles.btn} onClick={() => void set(e, true)} disabled={busy}>Add</button>
-            </div>
-          ) : e.status.on ? (
-            <button className={styles.btnSecondary} onClick={() => void set(e, false)} disabled={busy}>Turn off</button>
-          ) : (
-            <button className={styles.btn} onClick={() => { setMessage(null); setConfirming(e.key) }}
-              disabled={busy || !e.installed || e.status.problems.length > 0}>Turn on</button>
-          )}
-        </div>
-      ))}
-      <div style={{ ...row, justifyContent: 'space-between' }}>
-        <span style={small}>{message ?? `On for ${onCount} of these. Games are added from their launch window.`}</span>
-        {confirming === 'all' ? (
+        )
+      })}
+      </div>
+      <div className={styles.addonFooter}>
+        <span className={styles.addonNote}>{message ?? 'Turn it on for a PC game from the game\'s launch window.'}</span>
+        {confirmAll ? (
           <div style={{ display: 'flex', gap: 8 }}>
-            <button className={styles.btnSecondary} onClick={() => setConfirming(null)} disabled={busy}>Cancel</button>
-            <button className={styles.btn} onClick={() => void removeAll()} disabled={busy}>Remove {onCount}</button>
+            <button className={styles.btnSecondary} onClick={() => setConfirmAll(false)} disabled={busy !== null}>Cancel</button>
+            <button className={styles.btn} onClick={() => void removeAll()} disabled={busy !== null}>Remove from {onCount}</button>
           </div>
         ) : (
-          <button className={styles.btnSecondary} onClick={() => setConfirming('all')} disabled={busy || onCount === 0}>Remove from all</button>
+          <button className={styles.btnSecondary} onClick={() => setConfirmAll(true)} disabled={busy !== null || onCount === 0}>Remove from all</button>
         )}
       </div>
     </div>
@@ -616,10 +605,8 @@ export default function SettingsPage(): JSX.Element {
           <section className={`${styles.section} ${styles.sectionFull}`}>
             <h2 className={styles.sectionTitle}>Controller Add-on</h2>
             <p className={styles.sectionDesc}>
-              Lets any controller (PlayStation, Switch, Steam Controller...) work in emulators and PC games, as an Xbox
-              controller, with no Steam and nothing installed: Vault adds one file beside the program. It never replaces
-              a file, removes only its own, and keeps its copies up to date when you launch. Turn it on or off for a game
-              from its launch window, or here once it is on. Close a game before turning its add-on off.
+              Any controller (PlayStation, Switch, Steam Controller...) works as an Xbox controller in these, with no
+              Steam: Vault adds one file beside the program, never replacing anything, and removes it when switched off.
             </p>
             <ControllerAddon />
           </section>

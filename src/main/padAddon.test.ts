@@ -58,6 +58,34 @@ test('on, then off: adds exactly Vault\'s file and records it; removing leaves t
   } finally { d.done() }
 })
 
+test('a library counts only with a program beside it (Windows searches the program\'s folder)', () => {
+  const d = drive()
+  try {
+    const g = join(d.root, 'games', 'pc', 'Elliot')
+    // Unreal's Steam library lists XInput but runs inside the game's program: no file beside it
+    const steam = join(g, 'Engine', 'Binaries', 'ThirdParty', 'Steamworks', 'Steamv157', 'Win64')
+    mkdirSync(steam, { recursive: true })
+    writeFileSync(join(steam, 'steam_api64.dll'), fakePe(['XINPUT1_4.dll']))
+    assert.deepEqual(status(d.ctx, { kind: 'game', exe: d.game }).files, ['games/pc/Elliot/Elliot/Binaries/Win64/xinput1_4.dll'])
+    // a Unity-style game: the program imports nothing, its engine library beside it loads XInput
+    const u = join(d.root, 'games', 'pc', 'UnityGame')
+    mkdirSync(u)
+    writeFileSync(join(u, 'UnityGame.exe'), fakePe(['KERNEL32.dll']))
+    writeFileSync(join(u, 'UnityPlayer.dll'), fakePe(['XINPUT9_1_0.dll']))
+    assert.deepEqual(status(d.ctx, { kind: 'game', exe: join(u, 'UnityGame.exe') }).files, ['games/pc/UnityGame/xinput9_1_0.dll'])
+  } finally { d.done() }
+})
+
+test('Vault\'s own file already in one game\'s folder is taken over for that game alone, without ending the one-time scan', () => {
+  const d = drive()
+  try {
+    writeFileSync(join(d.shipping, 'xinput1_4.dll'), library('0'))
+    assert.deepEqual(adopt(d.ctx, [], [d.game], false), ['games/pc/Elliot/Elliot/Binaries/Win64/xinput1_4.dll'])
+    assert.equal(status(d.ctx, { kind: 'game', exe: d.game }).on, true)
+    assert.equal(loadManifest(d.ctx.manifestPath).adoptedAt, undefined)
+  } finally { d.done() }
+})
+
 test('a file that isn\'t Vault\'s is never replaced', () => {
   const d = drive()
   try {

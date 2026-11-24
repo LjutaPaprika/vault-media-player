@@ -139,16 +139,20 @@ function walkPrograms(folder: string, depth = 6): { programs: string[]; antiChea
   return { programs, antiCheat }
 }
 
-/** Where a game's add-on goes: next to each program that loads XInput (for a library, next to the program beside it). */
+/** Where a game's add-on goes: next to each program that loads XInput, or that has a library beside it that does. */
 export function findGameTargets(folder: string): { targets: AddonTarget[]; antiCheat: string[] } {
   const { programs, antiCheat } = walkPrograms(folder)
+  const exeDirs = new Set(programs.filter((p) => /\.exe$/i.test(p)).map((p) => dirname(p).toLowerCase()))
   const targets: AddonTarget[] = []
   for (const p of programs) {
     const names = xinputImports(readImports(p))
     if (names.length === 0) continue
-    // A program looks for its libraries in its own folder first. A library (UnityPlayer.dll, a game's engine
-    // DLL...) is loaded into a program, which looks in the program's folder: in practice the same folder.
+    // Windows looks for a library's XInput in the folder of the PROGRAM it runs in, not the library's own. So a
+    // library counts only with a program beside it (UnityPlayer.dll next to Game.exe, Mesen's core next to
+    // Mesen.exe); one off in a folder of its own (Unreal's ThirdParty/Steamworks/...) runs in the game's program,
+    // which is found by its own imports.
     const dir = dirname(p)
+    if (/\.dll$/i.test(p) && !exeDirs.has(dir.toLowerCase())) continue
     for (const name of names) {
       if (!targets.some((t) => t.dir === dir && t.name === name)) targets.push({ dir, name, program: p })
     }
@@ -278,7 +282,7 @@ export function refresh(ctx: AddonContext, owner: AddonOwner): string[] {
  * Records copies of Vault's library that are in place without a record (placed by hand before this existed):
  * in the emulators' folders, and in the given games' folders. Recognised by content, never by name.
  */
-export function adopt(ctx: AddonContext, emulators: { name: string; exe: string }[], games: string[]): string[] {
+export function adopt(ctx: AddonContext, emulators: { name: string; exe: string }[], games: string[], markDone = true): string[] {
   const m = loadManifest(ctx.manifestPath)
   const known = new Set(m.records.map((r) => r.file.toLowerCase()))
   const found: string[] = []
@@ -306,8 +310,8 @@ export function adopt(ctx: AddonContext, emulators: { name: string; exe: string 
     }
     walk(gameFolder(ctx.driveRoot, exe), 6)
   }
-  m.adoptedAt = new Date().toISOString()
-  saveManifest(ctx.manifestPath, m)
+  if (markDone) m.adoptedAt = new Date().toISOString()
+  if (found.length || markDone) saveManifest(ctx.manifestPath, m)
   return found
 }
 
