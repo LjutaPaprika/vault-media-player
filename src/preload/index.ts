@@ -170,6 +170,16 @@ contextBridge.exposeInMainWorld('api', {
     getGameRequirements: (exePath: string) => ipcRenderer.invoke('system:getGameRequirements', exePath)
   },
 
+  // Vault Pad: controllers read by the helper (see main/vaultPad.ts)
+  pad: {
+    snapshot: () => ipcRenderer.invoke('pad:snapshot'),
+    onEvent: (cb: (ev: unknown) => void) => {
+      const handler = (_event: Electron.IpcRendererEvent, ev: unknown): void => cb(ev)
+      ipcRenderer.on('pad:event', handler)
+      return () => ipcRenderer.removeListener('pad:event', handler)
+    }
+  },
+
   // Platform info
   platform: process.platform
 })

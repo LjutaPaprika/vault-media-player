@@ -24,6 +24,9 @@ players/
 resources/mac-arm64/
 resources/mac-x64/
 
+# Vault Pad (the controller helper) and SDL3, built by scripts/build-vault-pad.mjs
+resources/win-x64/
+
 # Generated build artifacts
 build/icon.png
 build/icon.ico

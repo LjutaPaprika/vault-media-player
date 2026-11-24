@@ -6,8 +6,9 @@
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
-    "build:win": "npm run build && electron-builder --win",
-    "deploy": "npm run build && electron-builder --win --config.directories.output=E:\\app && node scripts/apply-icon.js",
+    "build:pad": "node scripts/build-vault-pad.mjs",
+    "build:win": "npm run build:pad && npm run build && electron-builder --win",
+    "deploy": "npm run build:pad && npm run build && electron-builder --win --config.directories.output=E:\\app && node scripts/apply-icon.js",
     "build:mac": "node scripts/fetch-mac-ffmpeg.js && npm run build && electron-builder --mac",
     "deploy:mac": "node scripts/fetch-mac-ffmpeg.js && npm run build && electron-builder --mac --config.mac.target=dir --config.directories.output=/Volumes/VAULT/app",
     "build:linux": "npm run build && electron-builder --linux",
@@ -60,6 +61,12 @@
     ],
     "win": {
       "icon": "build/icon.ico",
+      "extraResources": [
+        {
+          "from": "resources/win-x64",
+          "to": "."
+        }
+      ],
       "target": {
         "target": "dir",
         "arch": [
