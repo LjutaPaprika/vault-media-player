@@ -32,7 +32,8 @@ const PLATFORM_EMULATOR: Record<string, string> = {
   ps4:      'ShadPS4',
   gba:      'mGBA',
   nds:      'melonDS',
-  snes:     'Snes9x',
+  // SNES runs in Mesen 2 on Windows (main/emulatorChoice.ts)
+  snes:     window.api?.platform === 'win32' ? 'Mesen 2' : 'Snes9x',
   gb:       'mGBA',
   gbc:      'mGBA',
   mame:     'MAME'
