@@ -180,6 +180,15 @@ contextBridge.exposeInMainWorld('api', {
     }
   },
 
+  // Vault Pad's controller add-on (main/padAddonHost.ts)
+  padAddon: {
+    gameStatus:  (exe: string) => ipcRenderer.invoke('padAddon:gameStatus', exe),
+    setGame:     (exe: string, on: boolean) => ipcRenderer.invoke('padAddon:setGame', exe, on),
+    setEmulator: (name: string, on: boolean) => ipcRenderer.invoke('padAddon:setEmulator', name, on),
+    list:        () => ipcRenderer.invoke('padAddon:list'),
+    removeAll:   () => ipcRenderer.invoke('padAddon:removeAll')
+  },
+
   // Platform info
   platform: process.platform
 })

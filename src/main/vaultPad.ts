@@ -13,10 +13,14 @@ import { applyPadEvent, emptySnapshot, parsePadLine, type PadSnapshot } from './
 
 /** Where the helper is: in the packaged app's resources, or in the repo's resources/ during development. */
 export function vaultPadPath(): string | null {
-  const exe = process.platform === 'win32' ? 'vault-pad.exe' : 'vault-pad'
+  return vaultPadFile(process.platform === 'win32' ? 'vault-pad.exe' : 'vault-pad')
+}
+
+/** A file shipped in Vault Pad's folder (the helper, or on Windows vault-xinput.dll), or null if absent. */
+export function vaultPadFile(name: string): string | null {
   const dir = process.platform === 'win32' ? 'win-x64' : process.platform === 'darwin' ? `mac-${process.arch}` : null
-  const candidates = [join(process.resourcesPath, 'vault-pad', exe)]
-  if (!app.isPackaged && dir) candidates.push(join(app.getAppPath(), 'resources', dir, 'vault-pad', exe))
+  const candidates = [join(process.resourcesPath, 'vault-pad', name)]
+  if (!app.isPackaged && dir) candidates.push(join(app.getAppPath(), 'resources', dir, 'vault-pad', name))
   return candidates.find((p) => existsSync(p)) ?? null
 }
 

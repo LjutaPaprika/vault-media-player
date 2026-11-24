@@ -340,6 +340,7 @@ export default function GamesPage(): JSX.Element {
           closing={closing}
           onCancel={() => backOr(closeModal)}
           onLaunch={handleLaunch}
+          addonExe={pending.platform === 'pc' && window.api.platform === 'win32' ? pending.filePath : null}
         />
       )}
     </PageShell>

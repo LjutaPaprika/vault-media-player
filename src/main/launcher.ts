@@ -12,6 +12,7 @@ import { prepareGameSession, watchGameSession, abandonGameSession } from './game
 import { MAC_WINE_PREFIX, MAC_WINE_BIN, MAC_GPTK_DYLD_PATHS } from './winePrefix'
 import { vaultPadEnvFor } from './vaultPadLaunch'
 import { emulatorExeName, emulatorOverride } from './emulatorChoice'
+import { refreshAddon } from './padAddonHost'
 
 // ─── Emulator map ─────────────────────────────────────────────────────────────
 
@@ -55,7 +56,7 @@ const MAC_EMULATOR_BUNDLE: Partial<Record<string, string>> = {
   // MAME is a true CLI on macOS (Homebrew or self-build) — falls through to raw binary.
 }
 
-function getEmulatorPath(driveRoot: string, name: string): string {
+export function getEmulatorPath(driveRoot: string, name: string): string {
   const base = join(driveRoot, 'emulators', name, platformFolder())
 
   if (process.platform === 'darwin') {
@@ -415,6 +416,8 @@ export function launchGame(filePath: string, platform: string, driveRoot: string
         // Settings the game keeps in the registry travel as .reg files on the
         // drive: brought in before it starts, saved back once the session ends.
         try { restoreRegistrySettings(driveRoot, filePath) } catch { /* never block a launch */ }
+        // the controller add-on, if on for this game, brought up to this Vault's version
+        refreshAddon(driveRoot, { kind: 'game', exe: filePath })
         spawnDetached(filePath, [])
       } catch (err) {
         abandonGameSession(filePath)
@@ -496,6 +499,8 @@ export function launchGame(filePath: string, platform: string, driveRoot: string
   }
 
   const emulatorExe = getEmulatorPath(driveRoot, emulatorName)
+  // the controller add-on, if on for this emulator, brought up to this Vault's version
+  if (process.platform === 'win32') refreshAddon(driveRoot, { kind: 'emulator', name: emulatorName })
   if (!existsSync(emulatorExe)) {
     throw new Error(
       `Emulator not found at ${emulatorExe}. ` +

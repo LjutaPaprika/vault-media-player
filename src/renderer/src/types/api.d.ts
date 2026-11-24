@@ -11,6 +11,11 @@ type VaultPadEvent =
   | { e: 's'; state: VaultPadState }
   | { e: 'stopped' }
 
+// Vault Pad's controller add-on, as main/padAddon.ts describes it
+interface PadAddonStatus { on: boolean; files: string[]; problems: string[]; warnings: string[] }
+interface PadAddonEntry { kind: 'game' | 'emulator'; key: string; label: string; status: PadAddonStatus; installed: boolean }
+type PadAddonReply<T> = ({ ok: true } & T) | { ok: false; error: string }
+
 // MediaCard is used by MediaGrid — a display-ready subset of MediaItem
 interface MediaCard {
   id: number
@@ -418,6 +423,14 @@ interface Window {
     pad: {
       snapshot: () => Promise<VaultPadSnapshot>
       onEvent: (cb: (ev: VaultPadEvent) => void) => () => void
+    }
+    /** Vault Pad's controller add-on (main/padAddonHost.ts); Windows only ({ ok: false, error: 'unsupported' } elsewhere) */
+    padAddon: {
+      gameStatus:  (exe: string) => Promise<PadAddonReply<{ status: PadAddonStatus }>>
+      setGame:     (exe: string, on: boolean) => Promise<PadAddonReply<{ status: PadAddonStatus; kept: { file: string; why: string }[] }>>
+      setEmulator: (name: string, on: boolean) => Promise<PadAddonReply<{ status: PadAddonStatus; kept: { file: string; why: string }[] }>>
+      list:        () => Promise<PadAddonReply<{ entries: PadAddonEntry[] }>>
+      removeAll:   () => Promise<PadAddonReply<{ removed: string[]; kept: { file: string; why: string }[] }>>
     }
     platform: NodeJS.Platform
   }

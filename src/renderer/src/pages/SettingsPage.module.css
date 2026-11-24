@@ -82,6 +82,13 @@
   opacity: 0.88;
 }
 
+.btn:disabled,
+.btn:disabled:hover,
+.btnSecondary:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 .btnSecondary {
   background: var(--bg-elevated);
   color: var(--text-primary);
