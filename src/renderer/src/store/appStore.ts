@@ -94,6 +94,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   requestOpen: (req) => set((s) => ({
     openRequest: { ...req, from: s.activePage },
     activePage: req.page,
+    // what it opens is content: the controller drives it, not the sidebar
+    focusZone: 'content',
     contentResetKey: s.contentResetKey + 1,
     navHistory: s.activePage !== req.page ? [...s.navHistory.slice(-9), s.activePage] : s.navHistory
   })),

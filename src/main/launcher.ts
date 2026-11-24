@@ -10,6 +10,8 @@ import { ensureSaveLinks } from './saveLinks'
 import { restoreRegistrySettings } from './registrySettings'
 import { prepareGameSession, watchGameSession, abandonGameSession } from './gameSessions'
 import { MAC_WINE_PREFIX, MAC_WINE_BIN, MAC_GPTK_DYLD_PATHS } from './winePrefix'
+import { vaultPadEnvFor } from './vaultPadLaunch'
+import { emulatorExeName, emulatorOverride } from './emulatorChoice'
 
 // ─── Emulator map ─────────────────────────────────────────────────────────────
 
@@ -64,7 +66,7 @@ function getEmulatorPath(driveRoot: string, name: string): string {
 
   const ext = process.platform === 'win32' ? '.exe' : ''
   const sub = EMULATOR_SUBDIR[name]
-  const exeName = name === 'dolphin' ? 'Dolphin' : name
+  const exeName = emulatorExeName(name)
   return sub ? join(base, sub, `${exeName}${ext}`) : join(base, `${name}${ext}`)
 }
 
@@ -298,7 +300,9 @@ function spawnDetached(exe: string, args: string[]): void {
   const opts = {
     cwd: dirname(exe),
     detached: true,
-    stdio: 'ignore' as const
+    stdio: 'ignore' as const,
+    // with Vault Pad's XInput library beside the program, what it needs to see its controllers
+    env: { ...process.env, ...vaultPadEnvFor(exe) }
   }
   if (process.platform === 'win32') {
     // Shell-wrap to dodge EACCES from CreateProcess on exFAT removable drives.
@@ -481,7 +485,7 @@ export function launchGame(filePath: string, platform: string, driveRoot: string
     throw new Error('PC games are supported on Windows and macOS only.')
   }
 
-  const emulatorName = PLATFORM_EMULATOR[platform]
+  const emulatorName = emulatorOverride(platform, process.platform) ?? PLATFORM_EMULATOR[platform]
   if (!emulatorName) {
     throw new Error(`No emulator configured for platform: ${platform}`)
   }

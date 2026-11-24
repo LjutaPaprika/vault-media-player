@@ -95,7 +95,7 @@ function TrackRow({ track, index, active, playing, focused, lifted, onPlay }: Ro
 }
 
 export default function AlbumDetailPage({ albumTitle, artist, year, artPath, firstTrackPath, onBack, onAddTracks, suspended = false }: Props): JSX.Element {
-  const { setFocusZone } = useAppStore()
+  const { setFocusZone, focusZone } = useAppStore()
   const [dragActive, setDragActive] = useState(false)
   useEscapeKey(onBack, !suspended && !dragActive)
   const { play, playTrack, togglePlay, playing, currentIndex, albumMeta, queue, seek, currentTime, shuffleEnabled, setShuffle, toggleShuffle, reorderPlaylist } = useMusicPlayer()
@@ -315,7 +315,7 @@ export default function AlbumDetailPage({ albumTitle, artist, year, artPath, fir
   }
 
   // `extended` so Y (pick up / put down) is reported at all.
-  const { resetState } = useController({ enabled: !suspended, extended: true, onButton: (btn) => {
+  const { resetState } = useController({ enabled: !suspended && focusZone === 'content', extended: true, onButton: (btn) => {
     const held = liftedRef.current
     if (held !== null) {
       if (btn === 'up' || btn === 'down') {

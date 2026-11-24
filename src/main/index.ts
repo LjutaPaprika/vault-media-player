@@ -24,6 +24,7 @@ import { setRegistryStateDir } from './registrySettings'
 import { hideSystemPaths } from './sync'
 import { getOrCreateThumb } from './thumbnails'
 import { filePathFromProtocolUrl, parseThumbUrl } from './protocolPaths'
+import { startVaultPad } from './vaultPad'
 
 if (app.isPackaged && process.platform === 'win32') {
   spawnSync('attrib', ['-h', '-s', dirname(app.getPath('exe'))], { shell: true })
@@ -215,6 +216,8 @@ app.whenReady().then(() => {
   })
 
   createWindow()
+  // the controller helper: every controller works in Vault, with no Steam
+  startVaultPad(() => BrowserWindow.getAllWindows()[0] ?? null)
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

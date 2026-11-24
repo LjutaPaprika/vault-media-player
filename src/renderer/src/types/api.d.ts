@@ -1,5 +1,16 @@
 // Type declarations for the API exposed by the preload script via contextBridge
 
+// Vault Pad's controllers, as main/padProtocol.ts describes them
+interface VaultPadInfo { id: number; name: string; type: number; vendor: number; product: number; labels: [number, number, number, number] }
+interface VaultPadState { id: number; buttons: number; sticks: [number, number, number, number]; triggers: [number, number] }
+interface VaultPadSnapshot { running: boolean; sdl: string | null; pads: { info: VaultPadInfo; state: VaultPadState }[] }
+type VaultPadEvent =
+  | { e: 'hello'; protocol: number; sdl: string }
+  | { e: 'add'; pad: VaultPadInfo }
+  | { e: 'del'; id: number }
+  | { e: 's'; state: VaultPadState }
+  | { e: 'stopped' }
+
 // MediaCard is used by MediaGrid — a display-ready subset of MediaItem
 interface MediaCard {
   id: number
@@ -402,6 +413,11 @@ interface Window {
       getAppInfo: () => Promise<AppInfo>
       /** null when the game has no requirements block (or isn't a PC game). */
       getGameRequirements: (exePath: string) => Promise<GameRequirements | null>
+    }
+    /** Vault Pad, the controller helper (main/vaultPad.ts; shapes in main/padProtocol.ts) */
+    pad: {
+      snapshot: () => Promise<VaultPadSnapshot>
+      onEvent: (cb: (ev: VaultPadEvent) => void) => () => void
     }
     platform: NodeJS.Platform
   }
