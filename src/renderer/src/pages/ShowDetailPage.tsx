@@ -104,7 +104,7 @@ function PartwayBar({ progress, category, onThumb }: { progress: VideoProgress |
 }
 
 export default function ShowDetailPage({ seriesTitle, year, posterPath, category, playOnOpen, onBack }: Props): JSX.Element {
-  const { setFocusZone } = useAppStore()
+  const { setFocusZone, focusZone } = useAppStore()
   useEscapeKey(onBack)
   const [episodes, setEpisodes] = useState<MediaItem[]>([])
   const [extras, setExtras] = useState<MediaItem[]>([])
@@ -338,7 +338,8 @@ export default function ShowDetailPage({ seriesTitle, year, posterPath, category
     }
   }, [navItems])
 
-  const { resetState } = useController({ onButton: (btn) => {
+  // Only while the content has focus, or the sidebar's presses land here too
+  const { resetState } = useController({ enabled: focusZone === 'content', onButton: (btn) => {
     if (btn === 'back') { setFocusZone('content'); onBack(); return }
     if (btn === 'up')   focusRow(focusedIdxRef.current - 1)
     if (btn === 'down') focusRow(focusedIdxRef.current + 1)

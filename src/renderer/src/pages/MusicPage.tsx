@@ -19,7 +19,7 @@ interface SelectedAlbum {
 
 export default function MusicPage(): JSX.Element {
   const { items, loading, error, reload } = useLibrary('music')
-  const { contentResetKey, setFocusZone } = useAppStore()
+  const { contentResetKey, setFocusZone, focusZone } = useAppStore()
   const { play } = useMusicPlayer()
   const [query, setQuery] = useState('')
   const [openedAlbum, setOpenedAlbum] = useState<SelectedAlbum | null>(null)
@@ -119,7 +119,11 @@ export default function MusicPage(): JSX.Element {
     setFocusedIdx(0)
   }
 
-  const { resetState } = useController({ enabled: downloadInto === null && !openedAlbum, onButton: (btn) => {
+  const { resetState } = useController({
+    // Only while the page has focus: with the sidebar focused, A there both
+    // entered the page and opened the highlighted album.
+    enabled: downloadInto === null && !openedAlbum && focusZone === 'content',
+    onButton: (btn) => {
     if (btn === 'back') {
       if (shuffleMode) { cancelShuffleMode(); return }
       setFocusZone('sidebar')

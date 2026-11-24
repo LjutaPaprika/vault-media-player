@@ -101,7 +101,16 @@ export default function MediaGrid({ items, onSelect, emptyMessage = 'No items fo
       if (e.key === 'ArrowLeft')               move('left')
       if (e.key === 'ArrowDown')               move('down')
       if (e.key === 'ArrowUp')                 move('up')
-      if ((e.key === 'Enter' || e.key === ' ') && items[focusedIdx])  onSelect(items[focusedIdx])
+      if (e.key === 'Enter' || e.key === ' ') {
+        // This opens the card itself, so the browser mustn't also "click" what has
+        // focus once the key is done: by then that's the Play button of what just
+        // opened, and one press opened a movie and started it. (Not in a text
+        // field, where the key still has to type.)
+        const typing = ['INPUT', 'TEXTAREA'].includes((e.target as HTMLElement | null)?.tagName ?? '')
+        if (!typing) e.preventDefault()
+        // A held key opens once (Enter's repeats are dropped app-wide; Space's here)
+        if (!e.repeat && items[focusedIdx]) onSelect(items[focusedIdx])
+      }
       if (e.key === 'Escape')                  setFocusZone('sidebar')
     }
     window.addEventListener('keydown', handleKeyDown)

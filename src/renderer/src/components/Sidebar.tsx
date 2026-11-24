@@ -62,7 +62,11 @@ export default function Sidebar(): JSX.Element {
       if (!isFocused) return
       if (e.key === 'ArrowUp')                              navigate('up')
       if (e.key === 'ArrowDown')                            navigate('down')
-      if (e.key === 'ArrowRight' || e.key === 'Enter')      enterContent()
+      if (e.key === 'ArrowRight' || e.key === 'Enter') {
+        // Entering focuses the page's first card; Enter's own click would then open it.
+        if (e.key === 'Enter') e.preventDefault()
+        enterContent()
+      }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)

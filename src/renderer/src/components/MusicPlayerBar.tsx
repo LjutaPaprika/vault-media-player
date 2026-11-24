@@ -75,7 +75,8 @@ export default function MusicPlayerBar(): JSX.Element | null {
         const tag = (e.target as HTMLElement).tagName
         if (tag === 'INPUT' || tag === 'TEXTAREA') return
         e.preventDefault()
-        togglePlay()
+        // a held key toggles once, not on and off with every repeat
+        if (!e.repeat) togglePlay()
       }
     }
     document.addEventListener('keydown', onKey)
