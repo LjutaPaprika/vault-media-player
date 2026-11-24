@@ -10,6 +10,7 @@ import { ensureSaveLinks } from './saveLinks'
 import { restoreRegistrySettings } from './registrySettings'
 import { prepareGameSession, watchGameSession, abandonGameSession } from './gameSessions'
 import { MAC_WINE_PREFIX, MAC_WINE_BIN, MAC_GPTK_DYLD_PATHS } from './winePrefix'
+import { vaultPadEnvFor } from './vaultPadLaunch'
 
 // ─── Emulator map ─────────────────────────────────────────────────────────────
 
@@ -298,7 +299,9 @@ function spawnDetached(exe: string, args: string[]): void {
   const opts = {
     cwd: dirname(exe),
     detached: true,
-    stdio: 'ignore' as const
+    stdio: 'ignore' as const,
+    // with Vault Pad's XInput library beside the program, what it needs to see its controllers
+    env: { ...process.env, ...vaultPadEnvFor(exe) }
   }
   if (process.platform === 'win32') {
     // Shell-wrap to dodge EACCES from CreateProcess on exFAT removable drives.
