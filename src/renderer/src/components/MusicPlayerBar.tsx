@@ -93,7 +93,7 @@ export default function MusicPlayerBar(): JSX.Element | null {
   if (!track) return null
 
   return (
-    <div className={styles.outerWrapper}>
+    <div className={styles.outerWrapper} data-pad-region="player">
       <div className={styles.collapseBtnRow}>
         <button
           className={`${styles.collapseBtn} ${collapsed ? styles.collapseBtnRotated : ''}`}

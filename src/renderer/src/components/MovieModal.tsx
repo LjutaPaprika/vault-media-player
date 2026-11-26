@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { flushSync } from 'react-dom'
 import WatchedBar from './WatchedBar'
 import PosterModal, {
   Actions, Chip, Chips, PlayIcon, PrimaryButton, RestartIcon, SecondaryButton,
   Spacer, Tile, Tiles, Title
 } from './PosterModal'
-import { useController } from '../hooks/useController'
 import { useVideoProgress } from '../hooks/useVideoProgress'
 import { formatClock, formatRuntime } from '../utils/duration'
 import { startPosition, watchedFraction, watchState } from '../utils/resume'
@@ -125,49 +124,8 @@ export default function MovieModal(p: Props): JSX.Element {
   const playMovie    = (): void => launchVideo(p.filePath)
   const restartMovie = (): void => launchVideo(p.filePath, 0)
 
-  // ── Controller / keyboard rows: Play, Start over (while partway), extras ──
-  const [focusedIdx, setFocusedIdx] = useState(-1)
-  const playRef = useRef<HTMLButtonElement | null>(null)
-  const restartRef = useRef<HTMLButtonElement | null>(null)
-  const extraRefs = useRef<(HTMLButtonElement | null)[]>([])
-  const state = useRef({ focusedIdx, extras, partial })
-  state.current = { focusedIdx, extras, partial }
-  const offset = partial ? 2 : 1
-
-  function focusRow(idx: number): void {
-    const s = state.current
-    const off = s.partial ? 2 : 1
-    const clamped = Math.max(0, Math.min(off + s.extras.length - 1, idx))
-    setFocusedIdx(clamped)
-    if (clamped === 0) playRef.current?.focus()
-    else if (clamped < off) restartRef.current?.focus()
-    else {
-      setTab('extras')
-      // Let the tab switch render before focusing into it.
-      requestAnimationFrame(() => extraRefs.current[clamped - off]?.focus())
-    }
-  }
-
-  const { resetState } = useController({ onButton: (btn) => {
-    const s = state.current
-    const off = s.partial ? 2 : 1
-    const at = Math.max(0, s.focusedIdx)
-    if (btn === 'back') { p.onClose(); return }
-    if (btn === 'down') focusRow(at + 1)
-    if (btn === 'up') focusRow(at - 1)
-    if (btn === 'left' && s.partial && at === 0) focusRow(1)
-    if (btn === 'right' && s.partial && at === 1) focusRow(0)
-    if (btn === 'confirm') {
-      if (at === 0) playMovie()
-      else if (at < off) restartMovie()
-      else {
-        const extra = s.extras[at - off]
-        if (extra?.filePath) launchVideo(extra.filePath)
-      }
-    }
-  } })
-  // Swallow the press that opened the modal, then start on Play.
-  useEffect(() => { resetState(); setFocusedIdx(0) }, [])
+  // The controller moves over the modal with the app's pad navigator (src/renderer/src/nav), starting on Play
+  // (autoFocus); B closes it through PosterModal's Escape.
 
   // ── Pieces ──
   const resolution = techInfo ? formatResolution(techInfo.height) : ''
@@ -255,13 +213,12 @@ export default function MovieModal(p: Props): JSX.Element {
 
   const extrasList = (
     <div className={styles.extrasList}>
-      {extras.map((item, i) => {
+      {extras.map((item) => {
         const w = watchState(progress[item.filePath], 0, 'movies')
         return (
           <button
             key={item.id}
-            ref={(el) => (extraRefs.current[i] = el)}
-            className={`${styles.extraRow} ${i + offset === focusedIdx ? styles.extraFocus : ''}`}
+            className={styles.extraRow}
             onClick={() => item.filePath && launchVideo(item.filePath)}
             title={item.title}
           >
@@ -278,11 +235,11 @@ export default function MovieModal(p: Props): JSX.Element {
   const actions = (
     <Actions>
       {partial && (
-        <SecondaryButton onClick={restartMovie} disabled={launching} focused={focusedIdx === 1} buttonRef={(el) => (restartRef.current = el)}>
+        <SecondaryButton onClick={restartMovie} disabled={launching}>
           <RestartIcon />Start over
         </SecondaryButton>
       )}
-      <PrimaryButton onClick={playMovie} disabled={launching} focused={focusedIdx === 0} buttonRef={(el) => (playRef.current = el)} autoFocus>
+      <PrimaryButton onClick={playMovie} disabled={launching} autoFocus>
         <PlayIcon />
         {launching ? 'Opening…' : movieState.kind === 'partial' ? `Resume from ${formatClock(movieState.position)}` : 'Play'}
       </PrimaryButton>

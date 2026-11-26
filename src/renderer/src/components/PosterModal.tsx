@@ -89,7 +89,7 @@ export default function PosterModal({ posterPath, frameRatio = 0.72, closing, on
   const fitsFrame = fit === 'cover' || Math.abs(ratio - frameRatio) <= 0.14
 
   return (
-    <div className={`${styles.overlay} ${closing ? styles.overlayClosing : ''}`} onClick={onClose}>
+    <div data-pad-scope className={`${styles.overlay} ${closing ? styles.overlayClosing : ''}`} onClick={onClose}>
       <div className={`${styles.modal} ${closing ? styles.closing : ''} ${closeButton ? styles.withClose : ''}`} onClick={(e) => e.stopPropagation()}>
         {posterPath && (
           <div className={styles.art} style={{ width: artWidth }}>
@@ -198,12 +198,15 @@ interface ButtonProps {
   focused?: boolean
   autoFocus?: boolean
   buttonRef?: (el: HTMLButtonElement | null) => void
+  /** Primary only: where the controller starts on its screen (src/renderer/src/nav). */
+  padDefault?: boolean
 }
 
-export function PrimaryButton({ onClick, children, disabled, warn, wide, focused, autoFocus, buttonRef }: ButtonProps): JSX.Element {
+export function PrimaryButton({ onClick, children, disabled, warn, wide, focused, autoFocus, buttonRef, padDefault }: ButtonProps): JSX.Element {
   return (
     <button
       ref={buttonRef}
+      data-pad-default={padDefault || undefined}
       className={`${warn ? styles.primaryWarn : styles.primary} ${wide ? styles.wide : ''} ${focused ? styles.padFocus : ''}`}
       onClick={onClick}
       disabled={disabled}

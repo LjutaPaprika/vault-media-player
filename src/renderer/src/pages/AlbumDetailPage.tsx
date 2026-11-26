@@ -6,9 +6,8 @@ import {
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useMusicPlayer, Track, AlbumMeta } from '../context/MusicPlayerContext'
-import { useController } from '../hooks/useController'
+import { usePadIntercept } from '../nav/hooks'
 import { useEscapeKey } from '../hooks/useEscapeKey'
-import { useAppStore } from '../store/appStore'
 import { applyTrackOrder, moveItem, trackFileName } from '../utils/trackOrder'
 import styles from './AlbumDetailPage.module.css'
 
@@ -53,9 +52,11 @@ interface RowProps {
   focused: boolean
   lifted: boolean
   onPlay: () => void
+  onFocus: () => void
+  onBlur: () => void
 }
 
-function TrackRow({ track, index, active, playing, focused, lifted, onPlay }: RowProps): JSX.Element {
+function TrackRow({ track, index, active, playing, focused, lifted, onPlay, onFocus, onBlur }: RowProps): JSX.Element {
   // Rows aren't made keyboard-focusable (no `attributes`): reordering is by
   // mouse or controller, and Space/Escape already mean play/pause and back.
   const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({ id: track.path })
@@ -64,6 +65,14 @@ function TrackRow({ track, index, active, playing, focused, lifted, onPlay }: Ro
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
       {...listeners}
+      // The controller reaches rows through the app's pad navigator (data-pad), outside the Tab order
+      data-pad
+      data-pad-id={track.path}
+      data-track-row={index}
+      data-pad-own-ring
+      tabIndex={-1}
+      onFocus={onFocus}
+      onBlur={onBlur}
       className={[
         styles.trackRow,
         active ? styles.active : '',
@@ -95,16 +104,12 @@ function TrackRow({ track, index, active, playing, focused, lifted, onPlay }: Ro
 }
 
 export default function AlbumDetailPage({ albumTitle, artist, year, artPath, firstTrackPath, onBack, onAddTracks, suspended = false }: Props): JSX.Element {
-  const { setFocusZone, focusZone } = useAppStore()
   const [dragActive, setDragActive] = useState(false)
   useEscapeKey(onBack, !suspended && !dragActive)
-  const { play, playTrack, togglePlay, playing, currentIndex, albumMeta, queue, seek, currentTime, shuffleEnabled, setShuffle, toggleShuffle, reorderPlaylist } = useMusicPlayer()
-  const currentTimeRef = useRef(0)
-  useEffect(() => { currentTimeRef.current = currentTime }, [currentTime])
+  const { play, playTrack, togglePlay, playing, currentIndex, albumMeta, queue, shuffleEnabled, setShuffle, toggleShuffle, reorderPlaylist } = useMusicPlayer()
   const [tracks, setTracksState] = useState<Track[]>([])
   const [artSrc, setArtSrc] = useState<string | null>(null)
   const [focusedIdx, setFocusedIdx] = useState(-1)
-  const focusedIdxRef = useRef(0)
   const tracksRef = useRef<Track[]>([])
   // Whether the playlist has a saved order of its own (shows "Reset order").
   const [custom, setCustomState] = useState(false)
@@ -288,7 +293,6 @@ export default function AlbumDetailPage({ albumTitle, artist, year, artPath, fir
   // Y picks up the highlighted track; up/down carry it; A or Y puts it down
   // (and saves); B puts it back where it was.
   function focus(idx: number): void {
-    focusedIdxRef.current = idx
     setFocusedIdx(idx)
   }
 
@@ -314,8 +318,9 @@ export default function AlbumDetailPage({ albumTitle, artist, year, artPath, fir
     liftSnapshot.current = null
   }
 
-  // `extended` so Y (pick up / put down) is reported at all.
-  const { resetState } = useController({ enabled: !suspended && focusZone === 'content', extended: true, onButton: (btn) => {
+  // The app's pad navigator (src/renderer/src/nav) moves over the page and A plays a row; this adds Y. While a
+  // track is held, every press is the reorder's.
+  usePadIntercept((btn, focused) => {
     const held = liftedRef.current
     if (held !== null) {
       if (btn === 'up' || btn === 'down') {
@@ -328,23 +333,17 @@ export default function AlbumDetailPage({ albumTitle, artist, year, artPath, fir
       }
       if (btn === 'confirm' || btn === 'y') dropLifted()
       if (btn === 'back') cancelLift()
-      return
+      return true
     }
-    if (btn === 'back') { setFocusZone('content'); onBack(); return }
-    if (btn === 'up') focus(Math.max(0, focusedIdxRef.current - 1))
-    if (btn === 'down') focus(Math.min(tracksRef.current.length - 1, focusedIdxRef.current + 1))
-    if (btn === 'left')  seek(Math.max(0, currentTimeRef.current - 10))
-    if (btn === 'right') seek(currentTimeRef.current + 10)
-    if (btn === 'confirm') handlePlay(focusedIdxRef.current)
-    if (btn === 'y' && focusedIdxRef.current >= 0 && focusedIdxRef.current < tracksRef.current.length) {
-      liftSnapshot.current = tracksRef.current
-      setLift(focusedIdxRef.current)
-      focus(focusedIdxRef.current)
-    }
-  } })
-
-  // Absorb any held buttons when detail page mounts (e.g. A held from card selection)
-  useEffect(() => { resetState() }, [])
+    if (btn !== 'y') return false
+    const row = focused?.closest('[data-track-row]')
+    const idx = row ? Number(row.getAttribute('data-track-row')) : -1
+    if (idx < 0 || idx >= tracksRef.current.length) return false
+    liftSnapshot.current = tracksRef.current
+    setLift(idx)
+    focus(idx)
+    return true
+  }, !suspended)
 
   // Compare by path rather than index so shuffled queues highlight correctly
   const currentPath = isThisAlbum ? (queue[currentIndex]?.path ?? null) : null
@@ -375,7 +374,7 @@ export default function AlbumDetailPage({ albumTitle, artist, year, artPath, fir
               {tracks.length} track{tracks.length !== 1 ? 's' : ''}
             </p>
             <div className={styles.btnRow}>
-              <button className={styles.playAllBtn} onClick={handlePlayAll}>
+              <button className={styles.playAllBtn} onClick={handlePlayAll} data-pad-default>
                 <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
                 Play
               </button>
@@ -424,6 +423,8 @@ export default function AlbumDetailPage({ albumTitle, artist, year, artPath, fir
                 focused={focusedIdx >= 0 && i === focusedIdx}
                 lifted={lifted === i}
                 onPlay={() => { if (liftedRef.current === null) handlePlay(i) }}
+                onFocus={() => setFocusedIdx(i)}
+                onBlur={() => setFocusedIdx((cur) => (cur === i ? -1 : cur))}
               />
             ))}
           </SortableContext>

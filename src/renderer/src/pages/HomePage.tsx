@@ -4,6 +4,7 @@ import PosterImage from '../components/PosterImage'
 import PosterRow, { type RowCard } from '../components/PosterRow'
 import { PlayIcon, PrimaryButton, SecondaryButton } from '../components/PosterModal'
 import { useAppStore, type OpenRequest, type Page } from '../store/appStore'
+import { usePadBack } from '../nav/hooks'
 import { bumpArtworkVersion } from '../utils/artworkVersion'
 import { formatClock, formatRuntime } from '../utils/duration'
 import { episodeCode, parseEpisode } from '../utils/episodes'
@@ -146,7 +147,7 @@ function HeroCard({ s, play, open, overline }: {
           <div className={styles.heroBar}><div style={{ width: `${Math.max(2, s.fraction * 100)}%` }} /></div>
         )}
         <div className={styles.heroActions}>
-          <PrimaryButton onClick={() => play(s)}><PlayIcon />{s.action}</PrimaryButton>
+          <PrimaryButton onClick={() => play(s)} padDefault><PlayIcon />{s.action}</PrimaryButton>
           {series && (
             <SecondaryButton onClick={() => open(s)}>
               {READING.has(s.entry.category) ? 'Open series' : 'Open show'}
@@ -164,6 +165,7 @@ function ScanMenu(): JSX.Element {
   const [open, setOpen] = useState(false)
   const [scanning, setScanning] = useState(false)
   const [result, setResult] = useState<string | null>(null)
+  usePadBack(() => setOpen(false), open)
 
   async function run(force: boolean): Promise<void> {
     setOpen(false)
@@ -197,7 +199,7 @@ function ScanMenu(): JSX.Element {
       {open && (
         <>
           <div className={styles.scanShield} onClick={() => setOpen(false)} />
-          <div className={styles.scanMenu}>
+          <div className={styles.scanMenu} data-pad-scope>
             <button onClick={() => run(false)}>
               <strong>Scan library</strong>
               <span>Fast — only new or changed files</span>
@@ -233,7 +235,14 @@ function HeroCarousel({ items, play, open }: { items: Shown[]; play: (s: Shown) 
   if (items.length === 0) return null
   const s = items[Math.min(i, items.length - 1)]
   return (
-    <div className={styles.carousel} onMouseEnter={() => (paused.current = true)} onMouseLeave={() => (paused.current = false)}>
+    <div
+      className={styles.carousel}
+      onMouseEnter={() => (paused.current = true)}
+      onMouseLeave={() => (paused.current = false)}
+      // ...and while the controller's highlight is on it, so the card doesn't change under it
+      onFocus={() => (paused.current = true)}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) paused.current = false }}
+    >
       <HeroCard
         key={`${s.entry.category}:${s.entry.series}`}
         s={s}

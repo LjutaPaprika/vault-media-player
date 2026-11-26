@@ -6,6 +6,7 @@ import PosterModal, {
 import { useVideoProgress } from '../hooks/useVideoProgress'
 import { startPosition, watchedFraction, type WatchState } from '../utils/resume'
 import { isExtra } from '../utils/readingEntries'
+import { usePadBack } from '../nav/hooks'
 import {
   cleanDisplayTitle, continueLabel, readingUnitOf, summarize, timeAgo, type SeriesEntry
 } from '../utils/mangaSeries'
@@ -54,6 +55,7 @@ function useSeries(p: Props) {
   const progress = useVideoProgress(p.volumes.map((v) => v.filePath), p.progressTick)
   const summary = useMemo(() => summarize(p.volumes, progress, p.category), [p.volumes, progress, p.category])
   const [menu, setMenu] = useState<{ x: number; y: number; entry: SeriesEntry } | null>(null)
+  usePadBack(() => setMenu(null), menu !== null)
   const open = (e: SeriesEntry): void => p.onSelect(e.item, startPosition(e.state))
   const openMenu = (ev: React.MouseEvent, entry: SeriesEntry): void => {
     ev.preventDefault()
@@ -66,7 +68,7 @@ function useSeries(p: Props) {
     return (
       <>
         <div className={styles.menuShield} onClick={close} onContextMenu={(e) => { e.preventDefault(); close() }} />
-        <div className={styles.menu} style={{ left: menu.x, top: menu.y }}>
+        <div data-pad-scope className={styles.menu} style={{ left: menu.x, top: menu.y }}>
           {state.kind === 'partial' && (
             <button type="button" className={styles.menuItem} onClick={() => { close(); p.onSelect(item, 0) }}>
               Read from beginning

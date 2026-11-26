@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import AutoplayToggle from '../components/AutoplayToggle'
 import { useAppStore } from '../store/appStore'
 import PageShell from '../components/PageShell'
+import { usePadCapture } from '../nav/hooks'
 import styles from './SettingsPage.module.css'
 import {
   applyAccentColor, applyColor, ACCENT_PRESETS,
@@ -256,6 +257,9 @@ function ControllerBindings(): JSX.Element {
   useEffect(() => {
     window.api.controller.getBindings().then(setBindings)
   }, [])
+
+  // While waiting for the button to bind, the pad is this screen's, not the app navigator's
+  usePadCapture(listening !== null)
 
   // Gamepad capture loop — active only while listening for a rebind
   useEffect(() => {

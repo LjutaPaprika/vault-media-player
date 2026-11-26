@@ -1,8 +1,9 @@
-import { useRef, useEffect, useState, useCallback } from 'react'
+import { useRef, useEffect, useState } from 'react'
 import PosterImage from './PosterImage'
 import LibraryArchiveModal from './LibraryArchiveModal'
 import { useAppStore } from '../store/appStore'
-import { useController, type ControllerButton } from '../hooks/useController'
+import { usePadBack } from '../nav/hooks'
+import { isPadMode } from '../nav/padNav'
 import { deriveArchiveRelPath } from '../utils/archivePath'
 import WatchedBar from './WatchedBar'
 import styles from './MediaGrid.module.css'
@@ -117,23 +118,16 @@ export default function MediaGrid({ items, onSelect, emptyMessage = 'No items fo
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [items, onSelect, focusedIdx, isFocused, suspended])
 
-  // Controller: guard with isFocused so sidebar inputs are ignored
-  const handleButton = useCallback((btn: ControllerButton) => {
-    if (!isFocused || suspended) return
-    if (btn === 'right')   move('right')
-    if (btn === 'left')    move('left')
-    if (btn === 'down')    move('down')
-    if (btn === 'up')      move('up')
-    if (btn === 'confirm' && items[focusedIdx]) onSelect(items[focusedIdx])
-    if (btn === 'back')    setFocusZone('sidebar')
-  }, [items, onSelect, focusedIdx, isFocused, suspended])
+  // The controller moves over the cards with the app's pad navigator (src/renderer/src/nav), which remembers
+  // the card per section (data-pad-id) and starts on the first (data-pad-default). B closes the menu.
+  usePadBack(() => setContextMenu(null), contextMenu !== null)
 
-  const { resetState } = useController({ onButton: handleButton })
-
-  // When focus enters content zone, absorb held buttons then highlight first card
+  // When the keyboard enters the content zone, highlight the first card. Not when focus is already in the
+  // content, and not with the controller, whose navigator picks the card (the one you came back from).
   useEffect(() => {
-    if (isFocused && items.length) {
-      resetState()
+    const a = document.activeElement
+    const fromOutside = !a || a === document.body || !!a.closest('[data-pad-region="sidebar"]')
+    if (isFocused && items.length && fromOutside && !isPadMode()) {
       setFocusedIdx(0)
       cardRefs.current[0]?.focus()
     }
@@ -153,7 +147,11 @@ export default function MediaGrid({ items, onSelect, emptyMessage = 'No items fo
         <button
           key={item.id}
           ref={(el) => (cardRefs.current[i] = el)}
+          data-pad-id={`card-${item.id}`}
+          data-pad-default={i === 0 || undefined}
+          data-pad-own-ring
           className={`${styles.card} ${isFocused && i === focusedIdx ? styles.controllerFocus : ''}`}
+          onFocus={() => setFocusedIdx(i)}
           onClick={() => onSelect(item)}
           onContextMenu={(e) => handleContextMenu(e, item)}
           tabIndex={isFocused && i === focusedIdx ? 0 : -1}
@@ -177,6 +175,7 @@ export default function MediaGrid({ items, onSelect, emptyMessage = 'No items fo
       ))}
       {contextMenu && (
         <div
+          data-pad-scope
           className={styles.contextMenu}
           style={{ left: contextMenu.x, top: contextMenu.y }}
           onClick={(e) => e.stopPropagation()}

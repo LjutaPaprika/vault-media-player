@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import PlaylistPicker, { type PickerPlaylist } from './PlaylistPicker'
 import { ipcMessage } from './VideoDownloadModal'
-import { useController } from '../hooks/useController'
 import { useEscapeKey } from '../hooks/useEscapeKey'
 import { checkPlaylistName, describeDestination, type PlaylistTarget } from '../utils/playlistTarget'
 import styles from './DownloadModal.module.css'
@@ -96,8 +95,8 @@ export default function MusicDownloadModal({ covers, initialPlaylist = null, onC
   function close(): void {
     if (step !== 'downloading') onClose(downloadedRef.current)
   }
+  // Esc, and B on the controller (the app's pad navigator sends Escape)
   useEscapeKey(close)
-  useController({ onButton: (btn) => { if (btn === 'back') close() } })
 
   function updateRow(i: number, field: keyof TrackRow, value: string): void {
     setRows((r) => r.map((row, idx) => (idx === i ? { ...row, [field]: value } : row)))
@@ -156,7 +155,7 @@ export default function MusicDownloadModal({ covers, initialPlaylist = null, onC
   const title = initialPlaylist ? `Add tracks to ${initialPlaylist}` : 'Download music from YouTube'
 
   return (
-    <div className={styles.backdrop} onClick={close}>
+    <div className={styles.backdrop} onClick={close} data-pad-scope>
       <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
         <div className={styles.header}>
           <span className={styles.title}>{title}</span>

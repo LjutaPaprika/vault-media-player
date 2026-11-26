@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useController } from '../hooks/useController'
+import { usePadIntercept } from '../nav/hooks'
 import PosterModal, {
   Actions, Chip, Chips, CloseIcon, PlayIcon, PrimaryButton, SecondaryButton,
   SectionLabel, Spacer, Tile, Tiles, Title
@@ -147,14 +147,13 @@ export default function GameLaunchModal(p: Props): JSX.Element {
   const addonRef = useRef(addon)
   addonRef.current = addon
 
-  // A gamepad: A plays, B closes, X switches the controller add-on.
-  const { resetState } = useController({ extended: true, onButton: (btn) => {
-    if (btn === 'confirm') p.onLaunch()
-    if (btn === 'back') p.onCancel()
-    if (btn === 'x' && p.addonExe) addonRef.current.toggle()
-  } })
-  // Swallow the press that opened the modal so it doesn't launch the game too.
-  useEffect(() => { resetState() }, [])
+  // A gamepad, through the app's pad navigator (src/renderer/src/nav): it starts on Play (autoFocus), A presses
+  // what is highlighted, B closes (PosterModal's Escape), and X switches the controller add-on.
+  usePadIntercept((btn) => {
+    if (btn !== 'x' || !p.addonExe) return false
+    addonRef.current.toggle()
+    return true
+  })
 
   return (
     <PosterModal posterPath={p.posterPath} closing={p.closing} onClose={p.onCancel}>

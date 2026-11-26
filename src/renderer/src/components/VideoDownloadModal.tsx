@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import PlaylistPicker, { type PickerPlaylist } from './PlaylistPicker'
-import { useController } from '../hooks/useController'
 import { useEscapeKey } from '../hooks/useEscapeKey'
 import { formatRuntime } from '../utils/duration'
 import { checkPlaylistName, describeDestination, type PlaylistTarget } from '../utils/playlistTarget'
@@ -62,8 +61,8 @@ export default function VideoDownloadModal({ playlists, initialPlaylist = null, 
   function close(): void {
     if (!downloading) onClose(succeeded !== null)
   }
+  // Esc, and B on the controller (the app's pad navigator sends Escape)
   useEscapeKey(close)
-  useController({ onButton: (btn) => { if (btn === 'back') close() } })
 
   function addUrl(): void {
     const trimmed = urlInput.trim()
@@ -127,7 +126,7 @@ export default function VideoDownloadModal({ playlists, initialPlaylist = null, 
   const title = initialPlaylist ? `Add videos to ${initialPlaylist}` : 'Download YouTube videos'
 
   return (
-    <div className={styles.backdrop} onClick={close}>
+    <div className={styles.backdrop} onClick={close} data-pad-scope>
       <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
         <div className={styles.header}>
           <span className={styles.title}>{title}</span>

@@ -5,7 +5,7 @@ export default function TitleBar(): JSX.Element {
   const { activePage } = useAppStore()
 
   return (
-    <div className={styles.titlebar}>
+    <div className={styles.titlebar} data-pad-skip>
       <div className={styles.drag} />
       <span className={styles.title}>
         {activePage === 'home' ? 'Media Player' : activePage.charAt(0).toUpperCase() + activePage.slice(1)}

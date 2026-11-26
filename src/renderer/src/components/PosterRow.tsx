@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import PosterImage from './PosterImage'
 import WatchedBar from './WatchedBar'
 import type { CardMenuItem } from './MediaGrid'
+import { usePadBack } from '../nav/hooks'
 import styles from './PosterRow.module.css'
 
 export interface RowCard {
@@ -44,6 +45,7 @@ export default function PosterRow({ title, cards, action }: {
       window.removeEventListener('keydown', close)
     }
   }, [menu])
+  usePadBack(() => setMenu(null), menu !== null)
   if (cards.length === 0) return null
   const page = (dir: 1 | -1): void => {
     const el = scroller.current
@@ -64,6 +66,8 @@ export default function PosterRow({ title, cards, action }: {
           const card = (
             <button
               key={c.key}
+              data-pad-id={`row-${c.key}`}
+              data-pad-own-ring
               className={styles.card}
               onClick={c.onClick}
               title={c.tooltip ?? c.title}
@@ -94,7 +98,7 @@ export default function PosterRow({ title, cards, action }: {
         })}
       </div>
       {menu && (
-        <div className={styles.menu} style={{ left: menu.x, top: menu.y }} onClick={(e) => e.stopPropagation()}>
+        <div data-pad-scope className={styles.menu} style={{ left: menu.x, top: menu.y }} onClick={(e) => e.stopPropagation()}>
           {menu.items.map((m) => (
             <button key={m.label} className={styles.menuItem} onClick={() => { setMenu(null); m.onClick() }}>
               {m.label}

@@ -28,6 +28,7 @@ import StatsPage from './pages/StatsPage'
 import StoragePage from './pages/StoragePage'
 import SettingsPage from './pages/SettingsPage'
 import VaultMark from './components/VaultMark'
+import { focusSidebar, isPadEscape, startPadNav } from './nav/padNav'
 
 const PAGES: Record<string, JSX.Element> = {
   home:     <HomePage />,
@@ -54,9 +55,19 @@ export default function App(): JSX.Element {
     return () => clearInterval(id)
   }, [])
 
+  // The controller's navigator, for every screen (src/renderer/src/nav)
+  useEffect(() => startPadNav({
+    page: () => useAppStore.getState().activePage,
+    setZone: (zone) => { if (useAppStore.getState().focusZone !== zone) useAppStore.getState().setFocusZone(zone) }
+  }), [])
+
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent): void {
-      if (e.key === 'Escape') popNav()
+      if (e.key !== 'Escape') return
+      // B on the controller that nothing closer took (no popup, no detail page): to the sidebar. Esc on the
+      // keyboard keeps going back a page.
+      if (isPadEscape(e)) focusSidebar()
+      else popNav()
     }
     // Bubbling phase — detail pages use capture phase with stopImmediatePropagation to take priority
     window.addEventListener('keydown', onKeyDown)
@@ -113,7 +124,7 @@ export default function App(): JSX.Element {
         <div className="app-body">
           <Sidebar />
           <div className="content-wrap">
-            <main className="content">{PAGES[activePage] ?? <HomePage />}</main>
+            <main className="content" data-pad-region="content">{PAGES[activePage] ?? <HomePage />}</main>
             {/* Covers the content while Home sends you to something on another
                 shelf (and on the way back), so the shelf in between never flashes. */}
             <div className={`nav-veil ${veil ? 'nav-veil-on' : ''}`} />
