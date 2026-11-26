@@ -4,10 +4,9 @@ import ContinueButton from '../components/ContinueButton'
 import EpisodeStill from '../components/EpisodeStill'
 import PosterImage from '../components/PosterImage'
 import WatchedBar from '../components/WatchedBar'
-import { useController } from '../hooks/useController'
+import { usePadBack } from '../nav/hooks'
 import { useEscapeKey } from '../hooks/useEscapeKey'
 import { useVideoProgress } from '../hooks/useVideoProgress'
-import { useAppStore } from '../store/appStore'
 import { continueTarget, startPosition, watchedFraction, watchState, type ContinueTarget } from '../utils/resume'
 import { upNextAfter } from '../utils/upNext'
 import { episodeLabel, parseEpisode, type ParsedEpisode } from '../utils/episodes'
@@ -104,7 +103,6 @@ function PartwayBar({ progress, category, onThumb }: { progress: VideoProgress |
 }
 
 export default function ShowDetailPage({ seriesTitle, year, posterPath, category, playOnOpen, onBack }: Props): JSX.Element {
-  const { setFocusZone, focusZone } = useAppStore()
   useEscapeKey(onBack)
   const [episodes, setEpisodes] = useState<MediaItem[]>([])
   const [extras, setExtras] = useState<MediaItem[]>([])
@@ -115,10 +113,9 @@ export default function ShowDetailPage({ seriesTitle, year, posterPath, category
   const [collapsedSeasons, setCollapsedSeasons] = useState<Set<number>>(new Set())
   const [collapsedExtras, setCollapsedExtras] = useState<boolean>(false)
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; ep: ParsedEpisode } | null>(null)
-  const [focusedIdx, setFocusedIdx] = useState(0)
-  const focusedIdxRef = useRef(0)
+  // The row with focus (the controller's highlight), -1 for none
+  const [focusedIdx, setFocusedIdx] = useState(-1)
   const rowRefs = useRef<(HTMLButtonElement | null)[]>([])
-  const navItemsRef = useRef<NavItem[]>([])
   // When a season is toggled, store it here so the effect can re-focus the header
   const pendingFocusSeasonRef = useRef<number | null>(null)
   // The episodes and their watch order are in, so the page's order is final.
@@ -193,13 +190,12 @@ export default function ShowDetailPage({ seriesTitle, year, posterPath, category
     setContextMenu(null)
   }
 
-  function focusRow(idx: number): void {
-    const items = navItemsRef.current
-    const clamped = Math.max(0, Math.min(items.length - 1, idx))
-    focusedIdxRef.current = clamped
-    setFocusedIdx(clamped)
-    rowRefs.current[clamped]?.focus()
-    rowRefs.current[clamped]?.scrollIntoView({ block: 'nearest' })
+  /** Focus handlers for the row at `idx`: it shows the highlight while it has focus. */
+  function rowFocus(idx: number): { onFocus: () => void; onBlur: () => void } {
+    return {
+      onFocus: () => setFocusedIdx(idx),
+      onBlur: () => setFocusedIdx((cur) => (cur === idx ? -1 : cur))
+    }
   }
 
   function toggleSeason(n: number): void {
@@ -249,8 +245,6 @@ export default function ShowDetailPage({ seriesTitle, year, posterPath, category
     )
     return continueTarget(ordered, progress, {}, category)
   }, [orderedSeasons, episodes, progress, category, seriesComplete])
-  const nextRef = useRef(next)
-  nextRef.current = next
 
   // Home's Play: once the list is in, play the episode it showed, queue and
   // all. Its positions are read here, as the page's may not have arrived yet.
@@ -322,9 +316,6 @@ export default function ShowDetailPage({ seriesTitle, year, posterPath, category
     return items
   }, [hasNext, orderedSeasons, collapsedSeasons, sortedExtras, collapsedExtras])
 
-  // Keep ref in sync for controller callbacks
-  navItemsRef.current = navItems
-
   // After a season toggle, move the controller highlight to that season's header
   useEffect(() => {
     if (pendingFocusSeasonRef.current === null) return
@@ -332,33 +323,14 @@ export default function ShowDetailPage({ seriesTitle, year, posterPath, category
     pendingFocusSeasonRef.current = null
     const idx = navItems.findIndex((it) => it.kind === 'header' && it.seasonNum === target)
     if (idx !== -1) {
-      focusedIdxRef.current = idx
       setFocusedIdx(idx)
       rowRefs.current[idx]?.scrollIntoView({ block: 'nearest' })
     }
   }, [navItems])
 
-  // Only while the content has focus, or the sidebar's presses land here too
-  const { resetState } = useController({ enabled: focusZone === 'content', onButton: (btn) => {
-    if (btn === 'back') { setFocusZone('content'); onBack(); return }
-    if (btn === 'up')   focusRow(focusedIdxRef.current - 1)
-    if (btn === 'down') focusRow(focusedIdxRef.current + 1)
-    if (btn === 'confirm') {
-      const item = navItemsRef.current[focusedIdxRef.current]
-      if (!item) return
-      if (item.kind === 'continue') {
-        const target = nextRef.current
-        if (target) playFile(target.video.filePath, target.startAt)
-      }
-      else if (item.kind === 'header')  toggleSeason(item.seasonNum)
-      else if (item.kind === 'extras-header') toggleExtras()
-      else if (item.kind === 'episode') playFile(item.ep.filePath)
-      else if (item.kind === 'extra' && item.item.filePath) playFile(item.item.filePath as string)
-    }
-  } })
-
-  // Absorb any held buttons when detail page mounts
-  useEffect(() => { resetState() }, [])
+  // The controller moves over the page with the app's pad navigator (src/renderer/src/nav): Play is where it
+  // starts (ContinueButton), X opens an episode's menu and B closes it.
+  usePadBack(() => setContextMenu(null), contextMenu !== null)
 
   // Render — navIdx must mirror navItems order exactly
   let navIdx = 0
@@ -392,6 +364,7 @@ export default function ShowDetailPage({ seriesTitle, year, posterPath, category
             title={episodeLabel(next.video)}
             focused={continueIdx === focusedIdx}
             buttonRef={(el) => (rowRefs.current[continueIdx] = el)}
+            {...rowFocus(continueIdx)}
             onClick={() => playFile(next.video.filePath, next.startAt)}
           />
         )}
@@ -473,6 +446,7 @@ export default function ShowDetailPage({ seriesTitle, year, posterPath, category
             <button
               ref={(el) => (rowRefs.current[headerIdx] = el)}
               className={`${styles.sectionHeader} ${headerIdx === focusedIdx ? styles.sectionHeaderFocus : ''}`}
+              {...rowFocus(headerIdx)}
               onClick={() => toggleSeason(seasonNum)}
             >
               <span className={`${styles.chevron} ${isCollapsed ? '' : styles.chevronOpen}`}>›</span>
@@ -482,7 +456,8 @@ export default function ShowDetailPage({ seriesTitle, year, posterPath, category
               <span className={styles.sectionCount}>{eps.length}</span>
             </button>
 
-            <div className={`${styles.episodeList} ${isCollapsed ? styles.episodeListCollapsed : ''}`}>
+            {/* Folded away, its rows are out of the controller's reach (data-pad-skip) */}
+            <div className={`${styles.episodeList} ${isCollapsed ? styles.episodeListCollapsed : ''}`} data-pad-skip={isCollapsed || undefined}>
               <div className={styles.episodeListInner}>
                 {eps.map((ep) => {
                   const thisIdx = navIdx++
@@ -490,6 +465,9 @@ export default function ShowDetailPage({ seriesTitle, year, posterPath, category
                     <button
                       key={ep.id}
                       ref={(el) => (rowRefs.current[thisIdx] = el)}
+                      data-pad-id={ep.filePath}
+                      {...rowFocus(thisIdx)}
+                      data-pad-own-ring
                       className={`${styles.episodeRow} ${thisIdx === focusedIdx ? styles.controllerFocus : ''} ${launchingPath === ep.filePath ? styles.episodeRowLaunching : ''}`}
                       onClick={() => playFile(ep.filePath)}
                       onContextMenu={(e) => {
@@ -529,6 +507,7 @@ export default function ShowDetailPage({ seriesTitle, year, posterPath, category
             type="button"
             ref={(el) => (rowRefs.current[headerIdx] = el)}
             className={`${styles.sectionHeader} ${headerIdx === focusedIdx ? styles.sectionHeaderFocus : ''}`}
+            {...rowFocus(headerIdx)}
             onClick={toggleExtras}
           >
             <span className={`${styles.chevron} ${collapsedExtras ? '' : styles.chevronOpen}`}>›</span>
@@ -545,6 +524,8 @@ export default function ShowDetailPage({ seriesTitle, year, posterPath, category
                     <button
                       key={section.item.id}
                       ref={(el) => (rowRefs.current[thisIdx] = el)}
+                      {...rowFocus(thisIdx)}
+                      data-pad-own-ring
                       className={`${styles.episodeRow} ${thisIdx === focusedIdx ? styles.controllerFocus : ''}`}
                       onClick={() => section.item.filePath && playFile(section.item.filePath as string)}
                     >
@@ -575,7 +556,9 @@ export default function ShowDetailPage({ seriesTitle, year, posterPath, category
                           <button
                             key={item.id}
                             ref={(el) => (rowRefs.current[thisIdx] = el)}
-                            className={`${styles.episodeRow} ${thisIdx === focusedIdx ? styles.controllerFocus : ''}`}
+                            {...rowFocus(thisIdx)}
+                            data-pad-own-ring
+                      className={`${styles.episodeRow} ${thisIdx === focusedIdx ? styles.controllerFocus : ''}`}
                             onClick={() => item.filePath && playFile(item.filePath as string)}
                           >
                             <div className={styles.episodeTitleGroup}>
@@ -603,7 +586,7 @@ export default function ShowDetailPage({ seriesTitle, year, posterPath, category
         return (
           <>
             <div className={styles.contextMenuShield} onClick={() => setContextMenu(null)} onContextMenu={(e) => { e.preventDefault(); setContextMenu(null) }} />
-            <div className={styles.contextMenu} style={{ left: contextMenu.x, top: contextMenu.y }}>
+            <div data-pad-scope className={styles.contextMenu} style={{ left: contextMenu.x, top: contextMenu.y }}>
               {watchState(progress[contextMenu.ep.filePath], 0, category).kind === 'partial' && (
                 <button
                   type="button"

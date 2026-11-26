@@ -11,6 +11,8 @@ interface Props {
   /** Controller highlight. */
   focused?: boolean
   buttonRef?: Ref<HTMLButtonElement>
+  onFocus?: () => void
+  onBlur?: () => void
   /**
    * Reading rather than watching: "Read" in place of "Play", and the place
    * left off shown in this unit ("page 12 of 40", or "chapter 3 of 20" for a
@@ -28,7 +30,7 @@ const READING_LABEL: Record<ContinueTarget<unknown>['label'], string> = {
 }
 
 /** A series' Continue button: what it will play, and from where. */
-export default function ContinueButton({ target, title, onClick, focused, buttonRef, readingUnit }: Props): JSX.Element {
+export default function ContinueButton({ target, title, onClick, focused, buttonRef, onFocus, onBlur, readingUnit }: Props): JSX.Element {
   const label = readingUnit ? READING_LABEL[target.label] : target.label
   let at: string | null = null
   if (target.leftOffAt !== null) {
@@ -37,7 +39,8 @@ export default function ContinueButton({ target, title, onClick, focused, button
       : ` from ${formatClock(target.leftOffAt)}`
   }
   return (
-    <button ref={buttonRef} className={`${styles.button} ${focused ? styles.focused : ''}`} onClick={onClick}>
+    // Where the controller starts on a page that has one (data-pad-default, src/renderer/src/nav)
+    <button ref={buttonRef} data-pad-default data-pad-own-ring className={`${styles.button} ${focused ? styles.focused : ''}`} onClick={onClick} onFocus={onFocus} onBlur={onBlur}>
       <svg viewBox="0 0 24 24" fill="currentColor" className={styles.icon}>
         <path d="M8 5v14l11-7z"/>
       </svg>

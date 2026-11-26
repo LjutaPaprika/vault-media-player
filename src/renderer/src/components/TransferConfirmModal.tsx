@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useEscapeKey } from '../hooks/useEscapeKey'
 import styles from './TransferConfirmModal.module.css'
 
 export interface PendingTransfer {
@@ -36,6 +37,8 @@ function actionConfirmLabel(action: 'copy' | 'move' | 'delete'): string {
 }
 
 export default function TransferConfirmModal({ pending, conflicts, onCancel, onConfirm }: Props): JSX.Element {
+  // Esc (and B on the controller) cancels, as a click outside does
+  useEscapeKey(onCancel)
   const [conflictPolicy, setConflictPolicy] = useState<'skip' | 'replace'>('skip')
 
   const total = pending.items.reduce((s, it) => s + it.bytes, 0)
@@ -44,7 +47,7 @@ export default function TransferConfirmModal({ pending, conflicts, onCancel, onC
   const isDestructive = pending.action === 'delete' || pending.action === 'move'
 
   return (
-    <div className={styles.backdrop} onClick={onCancel}>
+    <div className={styles.backdrop} onClick={onCancel} data-pad-scope>
       <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
         <h2 className={styles.title}>{actionTitle(pending.action, pending.destSide)}</h2>
         <div className={styles.summary}>

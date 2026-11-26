@@ -323,9 +323,10 @@
   outline: none;
 }
 
+/* Inside the row's edge: the list clips what spills over (it folds away), which cut a ring drawn outside */
 .episodeRow:focus-visible,
 .episodeRow.controllerFocus {
-  box-shadow: 0 0 0 2px var(--accent);
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 
 .episodeRow.controllerFocus .playIcon {

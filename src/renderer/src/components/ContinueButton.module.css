@@ -17,6 +17,7 @@
 .button:hover { opacity: 0.88; }
 
 .button:focus-visible,
+:global(html[data-pad-mode]) .button:focus,
 .focused {
   box-shadow: 0 0 0 2px var(--bg-base), 0 0 0 4px var(--accent);
 }

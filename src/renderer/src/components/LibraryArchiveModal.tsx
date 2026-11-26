@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useStorageStatsStore } from '../store/storageStatsStore'
 import { useTransferStore } from '../store/transferStore'
 import { archiveDisplayName } from '../utils/archivePath'
+import { useEscapeKey } from '../hooks/useEscapeKey'
 import styles from './LibraryArchiveModal.module.css'
 
 interface Props {
@@ -26,6 +27,8 @@ export default function LibraryArchiveModal({ relPath, onClose, onArchived }: Pr
   const [loading, setLoading] = useState(true)
   const [conflictPolicy, setConflictPolicy] = useState<'skip' | 'replace'>('skip')
   const [submitting, setSubmitting] = useState(false)
+  // Esc (and B on the controller) closes, as a click outside does
+  useEscapeKey(onClose)
 
   useEffect(() => {
     let cancelled = false
@@ -62,7 +65,7 @@ export default function LibraryArchiveModal({ relPath, onClose, onArchived }: Pr
   const name = archiveDisplayName(relPath)
 
   return (
-    <div className={styles.backdrop} onClick={onClose}>
+    <div className={styles.backdrop} onClick={onClose} data-pad-scope>
       <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
         <h2 className={styles.title}>Archive to cold store</h2>
         <div className={styles.target}>

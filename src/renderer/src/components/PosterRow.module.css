@@ -90,7 +90,8 @@
 }
 
 .card:hover .poster,
-.card:focus-visible .poster {
+.card:focus-visible .poster,
+:global(html[data-pad-mode]) .card:focus .poster {
   transform: translateY(-3px);
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.6), 0 0 0 2px var(--accent);
 }

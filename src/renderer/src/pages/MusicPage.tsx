@@ -5,7 +5,7 @@ import AlbumDetailPage from './AlbumDetailPage'
 import MusicDownloadModal from '../components/MusicDownloadModal'
 import { useLibrary } from '../hooks/useLibrary'
 import { useAppStore } from '../store/appStore'
-import { useController } from '../hooks/useController'
+import { useEscapeKey } from '../hooks/useEscapeKey'
 import { useMusicPlayer, type Track, type AlbumMeta } from '../context/MusicPlayerContext'
 import styles from './MusicPage.module.css'
 
@@ -19,7 +19,7 @@ interface SelectedAlbum {
 
 export default function MusicPage(): JSX.Element {
   const { items, loading, error, reload } = useLibrary('music')
-  const { contentResetKey, setFocusZone, focusZone } = useAppStore()
+  const { contentResetKey } = useAppStore()
   const { play } = useMusicPlayer()
   const [query, setQuery] = useState('')
   const [openedAlbum, setOpenedAlbum] = useState<SelectedAlbum | null>(null)
@@ -28,13 +28,11 @@ export default function MusicPage(): JSX.Element {
   const [downloadInto, setDownloadInto] = useState<string | null>(null)
   const [shuffleMode, setShuffleMode] = useState(false)
   const [checkedIndices, setCheckedIndices] = useState<Set<number>>(new Set())
-  const [focusedIdx, setFocusedIdx] = useState(0)
+  // The item with focus (the controller's highlight): 0 = Shuffle in shuffle mode, then the albums; -1 for none
+  const [focusedIdx, setFocusedIdx] = useState(-1)
   const [favourites, setFavourites] = useState<Set<string>>(new Set())
 
-  const focusedIdxRef = useRef(0)
   const filteredRef = useRef<MediaItem[]>([])
-  const cardRefs = useRef<(HTMLButtonElement | null)[]>([])
-  const playBtnRef = useRef<HTMLButtonElement | null>(null)
 
   useEffect(() => { setOpenedAlbum(null) }, [contentResetKey])
 
@@ -55,22 +53,6 @@ export default function MusicPage(): JSX.Element {
     if (isFav) next.delete(filePath); else next.add(filePath)
     setFavourites(next)
     await window.api.playlist.setFavourite(filePath, !isFav)
-  }
-
-  // In shuffle mode nav[0] = play button, nav[1..n] = albums.
-  // In normal mode  nav[0..n-1] = albums.
-  function navTotal(): number { return shuffleMode ? displayItems.length + 1 : displayItems.length }
-
-  function focusItem(idx: number): void {
-    const clamped = Math.max(0, Math.min(navTotal() - 1, idx))
-    focusedIdxRef.current = clamped
-    setFocusedIdx(clamped)
-    if (shuffleMode && clamped === 0) {
-      playBtnRef.current?.scrollIntoView({ block: 'nearest' })
-    } else {
-      const cardIdx = shuffleMode ? clamped - 1 : clamped
-      cardRefs.current[cardIdx]?.scrollIntoView({ block: 'nearest' })
-    }
   }
 
   function toggleCheck(albumIdx: number): void {
@@ -107,55 +89,24 @@ export default function MusicPage(): JSX.Element {
   function enterShuffleMode(): void {
     setShuffleMode(true)
     setCheckedIndices(new Set())
-    const startIdx = displayItems.length > 0 ? 1 : 0
-    focusedIdxRef.current = startIdx
-    setFocusedIdx(startIdx)
   }
 
   function cancelShuffleMode(): void {
     setShuffleMode(false)
     setCheckedIndices(new Set())
-    focusedIdxRef.current = 0
-    setFocusedIdx(0)
   }
 
-  const { resetState } = useController({
-    // Only while the page has focus: with the sidebar focused, A there both
-    // entered the page and opened the highlighted album.
-    enabled: downloadInto === null && !openedAlbum && focusZone === 'content',
-    onButton: (btn) => {
-    if (btn === 'back') {
-      if (shuffleMode) { cancelShuffleMode(); return }
-      setFocusZone('sidebar')
-      return
+  /** Focus handlers for the item at `idx`: it shows the highlight while it has focus. */
+  function itemFocus(idx: number): { onFocus: () => void; onBlur: () => void } {
+    return {
+      onFocus: () => setFocusedIdx(idx),
+      onBlur: () => setFocusedIdx((cur) => (cur === idx ? -1 : cur))
     }
-    if (btn === 'up' || btn === 'left')   focusItem(focusedIdxRef.current - 1)
-    if (btn === 'down' || btn === 'right') focusItem(focusedIdxRef.current + 1)
-    if (btn === 'confirm') {
-      const navIdx = focusedIdxRef.current
-      if (shuffleMode) {
-        if (navIdx === 0) {
-          const toPlay = checkedIndices.size > 0
-            ? checkedIndices
-            : new Set(filteredRef.current.map((_, i) => i))
-          void playShuffled(toPlay)
-        } else {
-          toggleCheck(navIdx - 1)
-        }
-      } else {
-        const item = filteredRef.current[navIdx]
-        if (item) setOpenedAlbum({
-          title:          item.title,
-          artist:         item.genre ?? '',
-          year:           item.year ?? null,
-          artPath:        item.posterPath ?? null,
-          firstTrackPath: item.filePath ?? ''
-        })
-      }
-    }
-  } })
+  }
 
-  useEffect(() => { resetState() }, [])
+  // The controller moves over the albums with the app's pad navigator (src/renderer/src/nav). Back (B, or Esc)
+  // leaves shuffle mode first.
+  useEscapeKey(cancelShuffleMode, shuffleMode && downloadInto === null && !openedAlbum)
 
   // Cover art by playlist folder, for the download modal's picker.
   const covers: Record<string, string | null> = {}
@@ -199,7 +150,10 @@ export default function MusicPage(): JSX.Element {
     return (
       <button
         key={item.id}
-        ref={(el) => (cardRefs.current[displayIdx] = el)}
+        data-pad-id={item.filePath ?? `album-${item.id}`}
+        data-pad-default={displayIdx === 0 || undefined}
+        {...itemFocus(navIdx)}
+        data-pad-own-ring
         className={`${styles.card} ${isChecked ? styles.cardChecked : ''} ${navIdx === focusedIdx ? styles.controllerFocus : ''}`}
         onClick={() => {
           if (shuffleMode) {
@@ -258,7 +212,8 @@ export default function MusicPage(): JSX.Element {
           {shuffleMode ? (
             <>
               <button
-                ref={playBtnRef}
+                {...itemFocus(0)}
+                data-pad-own-ring
                 className={`${styles.playShuffledBtn} ${focusedIdx === 0 ? styles.controllerFocus : ''}`}
                 onClick={() => void playShuffled(checkedIndices.size > 0 ? checkedIndices : allIndices)}
               >

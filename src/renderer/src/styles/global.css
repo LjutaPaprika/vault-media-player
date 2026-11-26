@@ -122,6 +122,22 @@ body {
   border-radius: var(--radius-xs);
 }
 
+/* The controller's highlight (src/renderer/src/nav): shown on whatever has focus while the pad was the last
+   thing used, whether or not the browser thinks focus should be visible. Not on items that draw their own
+   (data-pad-own-ring: cards, episode and track rows), which would show two. Room around it when it scrolls. */
+html[data-pad-mode] :focus:not([data-pad-own-ring]) {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+html[data-pad-mode] * {
+  scroll-margin: 40px 24px;
+}
+/* Items that draw their own highlight (a ring round the poster, a lit row) don't also take the focus ring:
+   the two together read as a double outline */
+[data-pad-own-ring]:focus-visible {
+  outline: none;
+}
+
 button {
   cursor: pointer;
   border: none;

@@ -1,7 +1,6 @@
-import { useEffect, useRef, useCallback } from 'react'
+import { useEffect, useRef } from 'react'
 import { useAppStore, type Page } from '../store/appStore'
 import { useStorageStatsStore } from '../store/storageStatsStore'
-import { useController, type ControllerButton } from '../hooks/useController'
 import VaultMark from './VaultMark'
 import styles from './Sidebar.module.css'
 
@@ -72,17 +71,12 @@ export default function Sidebar(): JSX.Element {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [activePage, isFocused])
 
-  const handleButton = useCallback((btn: ControllerButton) => {
-    if (!isFocused) return
-    if (btn === 'up')                        navigate('up')
-    if (btn === 'down')                      navigate('down')
-    if (btn === 'right' || btn === 'confirm') enterContent()
-  }, [activePage, isFocused])
-
-  useController({ onButton: handleButton })
+  // The controller moves through here with the app's pad navigator (src/renderer/src/nav): it only
+  // highlights, and A or Right opens the section (data-pad-nav, aria-current mark the sections for it).
 
   return (
     <nav
+      data-pad-region="sidebar"
       className={`${styles.sidebar} ${isFocused ? styles.focused : ''}`}
       onClick={() => setFocusZone('sidebar')}
     >
@@ -95,6 +89,8 @@ export default function Sidebar(): JSX.Element {
           <li key={item.id}>
             <button
               ref={(el) => (itemRefs.current[i] = el)}
+              data-pad-nav={item.id}
+              aria-current={activePage === item.id ? 'page' : undefined}
               className={`${styles.navItem} ${activePage === item.id ? styles.active : ''}`}
               onClick={(e) => {
                 e.stopPropagation()

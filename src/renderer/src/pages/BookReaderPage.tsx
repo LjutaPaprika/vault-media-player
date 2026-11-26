@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import styles from './BookReaderPage.module.css'
 import { useEscapeKey } from '../hooks/useEscapeKey'
 import { useController, type ControllerButton } from '../hooks/useController'
+import { usePadCapture } from '../nav/hooks'
 import { BookmarkList, ContentsList, Drawer, HelpSheet, SettingsForm } from '../components/ReaderPanels'
 import {
   buildSrcdoc, charOffsetOfPage, countPages, pageOfCharOffset, pageOfElement, prepareChapter, showPage, snippetOfPage,
@@ -575,6 +576,8 @@ export default function BookReaderPage({ filePath, onBack, title: titleProp, sta
   const act = useRef({ handleKey, turn, toggleChrome, showChrome, goChapter, chapters, chapter })
   act.current = { handleKey, turn, toggleChrome, showChrome, goChapter, chapters, chapter }
 
+  // The reader reads the pad itself; the app's navigator stays out of it while it is open
+  usePadCapture()
   useController({ onButton: handleButton, extended: true })
 
   // Escape belongs to the reader (panel first, then back), ahead of App's.

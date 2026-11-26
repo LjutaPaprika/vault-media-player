@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import PosterImage from './PosterImage'
-import { useController } from '../hooks/useController'
 import { checkPlaylistName, type PlaylistTarget } from '../utils/playlistTarget'
 import styles from './PlaylistPicker.module.css'
 
@@ -81,14 +80,6 @@ export default function PlaylistPicker({ playlists, value, onChange, allowNone =
     if (mounted.current && value.kind === 'new' && !collapsed) nameRef.current?.focus()
     mounted.current = true
   }, [value.kind, collapsed])
-
-  useController({
-    enabled: !collapsed,
-    onButton: (btn) => {
-      if (btn === 'up') move(-1)
-      if (btn === 'down') move(1)
-    }
-  })
 
   const check = value.kind === 'new' && newName.trim() ? checkPlaylistName(newName, names) : null
 
