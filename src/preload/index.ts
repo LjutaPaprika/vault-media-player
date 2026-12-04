@@ -173,6 +173,8 @@ contextBridge.exposeInMainWorld('api', {
   // Vault Pad: controllers read by the helper (see main/vaultPad.ts)
   pad: {
     snapshot: () => ipcRenderer.invoke('pad:snapshot'),
+    getTrackpad: () => ipcRenderer.invoke('pad:getTrackpad'),
+    setTrackpad: (settings: unknown) => ipcRenderer.invoke('pad:setTrackpad', settings),
     onEvent: (cb: (ev: unknown) => void) => {
       const handler = (_event: Electron.IpcRendererEvent, ev: unknown): void => cb(ev)
       ipcRenderer.on('pad:event', handler)

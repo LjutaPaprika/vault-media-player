@@ -440,6 +440,41 @@ function YouTubeCookies(): JSX.Element {
   )
 }
 
+/** Vault Pad's trackpad mouse (Valve controllers): right pad = cursor, circling the left pad = scroll wheel. */
+function Trackpads(): JSX.Element {
+  const [s, setS] = useState<TrackpadSettings | null>(null)
+  useEffect(() => { window.api.pad.getTrackpad().then(setS) }, [])
+  if (!s) return <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>Loading…</p>
+  const save = async (next: TrackpadSettings): Promise<void> => { setS(next); setS(await window.api.pad.setTrackpad(next)) }
+  const seg = <T,>(options: [T, string][], value: T, set: (v: T) => void): JSX.Element => (
+    <div className={styles.seg}>
+      {options.map(([v, label]) => (
+        <button key={label} type="button" className={`${styles.segBtn} ${v === value ? styles.segOn : ''}`}
+          aria-pressed={v === value} disabled={!s.mouse} onClick={() => set(v)}>{label}</button>
+      ))}
+    </div>
+  )
+  return (
+    <div className={styles.tpRows}>
+      <div className={styles.tpRow}>
+        <span>Trackpad mouse</span>
+        <button type="button" role="switch" aria-checked={s.mouse} aria-label="Trackpad mouse"
+          className={`${styles.switch} ${s.mouse ? styles.switchOn : ''}`} onClick={() => void save({ ...s, mouse: !s.mouse })}>
+          <span className={styles.knob} />
+        </button>
+      </div>
+      <div className={styles.tpRow}>
+        <span>Haptics</span>
+        {seg<TrackpadSettings['haptics']>([[0, 'Off'], [1, 'Low'], [2, 'Medium'], [3, 'High']], s.haptics, (haptics) => void save({ ...s, haptics }))}
+      </div>
+      <div className={styles.tpRow}>
+        <span>Cursor speed</span>
+        {seg<number>([[70, 'Slow'], [100, 'Normal'], [140, 'Fast']], s.speed, (speed) => void save({ ...s, speed }))}
+      </div>
+    </div>
+  )
+}
+
 /** Vault Pad's controller add-on (main/padAddon.ts): every emulator it serves and every game it is on for. */
 function ControllerAddon(): JSX.Element {
   const [entries, setEntries] = useState<PadAddonEntry[] | null>(null)
@@ -613,6 +648,17 @@ export default function SettingsPage(): JSX.Element {
               Steam: Vault adds one file beside the program, never replacing anything, and removes it when switched off.
             </p>
             <ControllerAddon />
+          </section>
+        )}
+
+        {/* Trackpad mouse (Vault Pad), Windows for now */}
+        {window.api.platform === 'win32' && (
+          <section className={`${styles.section} ${styles.sectionFull}`}>
+            <h2 className={styles.sectionTitle}>Trackpads</h2>
+            <p className={styles.sectionDesc}>
+              Steam Controller: right pad = mouse, left pad = scroll. Steam takes over while it runs.
+            </p>
+            <Trackpads />
           </section>
         )}
 

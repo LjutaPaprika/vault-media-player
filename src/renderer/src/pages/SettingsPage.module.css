@@ -509,3 +509,29 @@
 }
 
 .switchOn .knob { transform: translateX(16px); }
+
+/* Trackpads (Vault Pad's trackpad mouse) */
+.tpRows { display: flex; flex-direction: column; max-width: 560px; }
+.tpRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 44px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.seg { display: flex; gap: 2px; padding: 2px; border-radius: 8px; background: rgba(255, 255, 255, 0.06); }
+.segBtn {
+  border: none;
+  border-radius: 6px;
+  padding: 5px 12px;
+  font-size: 12px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.segBtn:hover { color: var(--text-primary, #fff); }
+.segOn, .segOn:hover { background: var(--accent); color: #111; }
+.segBtn:disabled { opacity: 0.4; cursor: default; }

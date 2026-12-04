@@ -96,3 +96,31 @@ export function applyPadEvent(snap: PadSnapshot, ev: PadEvent): PadSnapshot {
   }
   return snap
 }
+
+// ---- trackpad settings (sent to the helper as a "cfg" line) ----------------------------------------------------
+
+/** The trackpad mouse's settings: haptics 0 off, 1 low, 2 medium, 3 high; cursor speed in percent. */
+export interface TrackpadSettings {
+  mouse: boolean
+  haptics: 0 | 1 | 2 | 3
+  speed: number
+}
+
+export const TRACKPAD_DEFAULTS: TrackpadSettings = { mouse: true, haptics: 2, speed: 100 }
+/** the cursor speeds offered in Settings */
+export const TRACKPAD_SPEEDS = [70, 100, 140] as const
+
+/** Settings as stored (JSON), with anything missing or out of range back at its default. */
+export function readTrackpadSettings(raw: string | null | undefined): TrackpadSettings {
+  let v: Partial<Record<keyof TrackpadSettings, unknown>> = {}
+  try { const p = raw ? JSON.parse(raw) : null; if (p && typeof p === 'object') v = p } catch { /* default */ }
+  const haptics = typeof v.haptics === 'number' && [0, 1, 2, 3].includes(v.haptics) ? v.haptics as TrackpadSettings['haptics'] : TRACKPAD_DEFAULTS.haptics
+  const speed = typeof v.speed === 'number' && Number.isFinite(v.speed) ? Math.round(Math.min(400, Math.max(25, v.speed))) : TRACKPAD_DEFAULTS.speed
+  const mouse = typeof v.mouse === 'boolean' ? v.mouse : TRACKPAD_DEFAULTS.mouse
+  return { mouse, haptics, speed }
+}
+
+/** The line the helper reads (native/vault-pad/vault-pad.c): cfg <haptics> <speed %> <mouse 0/1>. */
+export function trackpadConfigLine(s: TrackpadSettings): string {
+  return `cfg ${s.haptics} ${Math.round(s.speed)} ${s.mouse ? 1 : 0}\n`
+}

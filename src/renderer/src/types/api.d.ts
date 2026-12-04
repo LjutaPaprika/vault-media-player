@@ -12,6 +12,8 @@ type VaultPadEvent =
   | { e: 'stopped' }
 
 // Vault Pad's controller add-on, as main/padAddon.ts describes it
+/** main/padProtocol.ts TrackpadSettings */
+interface TrackpadSettings { mouse: boolean; haptics: 0 | 1 | 2 | 3; speed: number }
 interface PadAddonStatus { on: boolean; files: string[]; problems: string[]; warnings: string[] }
 interface PadAddonEntry { kind: 'game' | 'emulator'; key: string; label: string; status: PadAddonStatus; installed: boolean }
 type PadAddonReply<T> = ({ ok: true } & T) | { ok: false; error: string }
@@ -423,6 +425,9 @@ interface Window {
     pad: {
       snapshot: () => Promise<VaultPadSnapshot>
       onEvent: (cb: (ev: VaultPadEvent) => void) => () => void
+      /** the trackpad mouse (Valve controllers): haptics 0 off..3 high, cursor speed in percent */
+      getTrackpad: () => Promise<TrackpadSettings>
+      setTrackpad: (settings: TrackpadSettings) => Promise<TrackpadSettings>
     }
     /** Vault Pad's controller add-on (main/padAddonHost.ts); Windows only ({ ok: false, error: 'unsupported' } elsewhere) */
     padAddon: {

@@ -26,6 +26,7 @@ const ASSETS = {
 
 const root = new URL('..', import.meta.url).pathname.replace(/^\/([a-z]:)/i, '$1')
 const src = join(root, 'native', 'vault-pad', 'vault-pad.c')
+const testSrc = join(root, 'native', 'vault-pad', 'trackpad_test.c')
 const cache = join(root, 'node_modules', '.cache', 'vault-pad')
 mkdirSync(cache, { recursive: true })
 
@@ -106,9 +107,12 @@ async function buildWindows() {
   const obj = join(cache, 'obj')
   mkdirSync(out, { recursive: true })
   mkdirSync(obj, { recursive: true })
+  // the trackpad math's checks run first; a failure stops the build
   msvc([
+    `cl /nologo /O2 /W4 /WX /MT /utf-8 "${testSrc}" /Fo"${obj}\\\\" /Fe"${join(obj, 'trackpad_test.exe')}"`,
+    `"${join(obj, 'trackpad_test.exe')}"`,
     `cl /nologo /O2 /W4 /WX /MT /utf-8 "${src}" /Fo"${obj}\\\\" /I"${join(sdlDir, 'include')}"` +
-      ` /link /LIBPATH:"${join(sdlDir, 'lib', 'x64')}" SDL3.lib /SUBSYSTEM:CONSOLE /OUT:"${join(out, 'vault-pad.exe')}"`
+      ` /link /LIBPATH:"${join(sdlDir, 'lib', 'x64')}" SDL3.lib user32.lib /SUBSYSTEM:CONSOLE /OUT:"${join(out, 'vault-pad.exe')}"`
   ])
   cpSync(join(sdlDir, 'lib', 'x64', 'SDL3.dll'), join(out, 'SDL3.dll'))
   cpSync(join(sdlDir, 'LICENSE.txt'), join(out, 'SDL3-LICENSE.txt'))
@@ -123,6 +127,9 @@ async function buildMac() {
   execFileSync('hdiutil', ['attach', dmg, '-nobrowse', '-readonly', '-mountpoint', mount], { stdio: 'inherit' })
   try {
     const fw = join(mount, 'SDL3.xcframework', 'macos-arm64_x86_64')
+    const test = join(cache, 'trackpad_test')
+    execFileSync('clang', ['-O2', '-Wall', '-Werror', testSrc, '-o', test], { stdio: 'inherit' })
+    execFileSync(test, [], { stdio: 'inherit' })
     for (const arch of ['mac-arm64', 'mac-x64']) {
       const out = join(root, 'resources', arch, 'vault-pad')
       mkdirSync(out, { recursive: true })

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { applyPadEvent, emptySnapshot, parsePadLine } from './padProtocol'
+import { applyPadEvent, emptySnapshot, parsePadLine, readTrackpadSettings, TRACKPAD_DEFAULTS, trackpadConfigLine } from './padProtocol'
 
 test('reads every kind of line the helper writes', () => {
   assert.deepEqual(parsePadLine('hello 1 3.4.20'), { e: 'hello', protocol: 1, sdl: '3.4.20' })
@@ -40,4 +40,19 @@ test('the snapshot follows controllers coming and going, in connection order', (
   // a restarted helper starts from nothing
   applyPadEvent(snap, parsePadLine('hello 1 3.4.20')!)
   assert.deepEqual(snap.pads, [])
+})
+
+test('trackpad settings: stored JSON is read safely, defaults fill the gaps', () => {
+  assert.deepEqual(readTrackpadSettings(null), TRACKPAD_DEFAULTS)
+  assert.deepEqual(readTrackpadSettings('not json'), TRACKPAD_DEFAULTS)
+  assert.deepEqual(readTrackpadSettings('{"haptics":0}'), { mouse: true, haptics: 0, speed: 100 })
+  assert.deepEqual(readTrackpadSettings('{"mouse":false,"haptics":3,"speed":140}'), { mouse: false, haptics: 3, speed: 140 })
+  assert.deepEqual(readTrackpadSettings('{"haptics":7,"speed":9999,"mouse":"yes"}'), { mouse: true, haptics: 2, speed: 400 })
+  assert.deepEqual(readTrackpadSettings('{"speed":-5}').speed, 25)
+  assert.deepEqual(readTrackpadSettings('[1,2]'), TRACKPAD_DEFAULTS)
+})
+
+test('trackpad settings become the helper\'s cfg line', () => {
+  assert.equal(trackpadConfigLine(TRACKPAD_DEFAULTS), 'cfg 2 100 1\n')
+  assert.equal(trackpadConfigLine({ mouse: false, haptics: 0, speed: 70.4 }), 'cfg 0 70 0\n')
 })
