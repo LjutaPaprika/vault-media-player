@@ -12,6 +12,9 @@
 //   Windows, so they are skipped.
 // - Windows' XInput slots that hold a real controller stay its own; virtual pads take the free ones.
 //
+// - Remapping: Vault puts the game's button map in VAULT_PAD_MAP when it launches it (format in remap.h). The map
+//   applies to the controllers this file adds; real Xbox controllers answer through Windows, unchanged.
+//
 // Set VAULT_XINPUT_LOG to a file path to log what it does.
 
 #define WIN32_LEAN_AND_MEAN
@@ -20,8 +23,9 @@
 #include <share.h>
 #include <string.h>
 #include <SDL3/SDL.h>
+#include "remap.h"
 
-#define VX_VERSION "1.0.0"
+#define VX_VERSION "1.1.0"
 #define SLOTS 4
 #define MAX_VIRTUAL 8
 
@@ -93,6 +97,9 @@ typedef struct {
   VX_STATE state;
   WORD rumbleLow, rumbleHigh;   // requested by the program
   WORD appliedLow, appliedHigh; // last sent to the controller
+  RmResult mapped;         // the map's result for this pad (keys to hold)
+  unsigned char keysDown[RM_MAX_KEYS]; // keys this pad holds down right now
+  int nkeysDown;
 } Virtual;
 
 static CRITICAL_SECTION lock;
@@ -105,6 +112,8 @@ static HANDLE readyEvent;
 static DWORD sdlThreadId;
 static BOOL enabled = TRUE;
 static FILE *logFile;
+static RmMap remap;          // the game's map (VAULT_PAD_MAP), read once when the SDL thread starts
+static bool remapOn;         // false: the map is the default, and readPad skips it
 
 static void vlog(const char *fmt, ...) {
   if (!logFile) return;
@@ -169,6 +178,30 @@ static SHORT stickX(Sint16 v) { return v; }
 static SHORT stickY(Sint16 v) { return v == -32768 ? 32767 : (SHORT)-v; } // SDL: down positive; XInput: up positive
 static BYTE trigger(Sint16 v) { return v <= 0 ? 0 : (BYTE)((v * 255 + 16383) / 32767); }
 
+/** Which of the map's inputs are held, by label; the triggers count as held past XInput's own threshold. */
+static void heldInputs(Virtual *p, BYTE lt, BYTE rt, bool held[RM_COUNT]) {
+  SDL_Gamepad *g = p->pad;
+  memset(held, 0, sizeof(bool) * RM_COUNT);
+  const SDL_GamepadButton pos[4] = { SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST, SDL_GAMEPAD_BUTTON_WEST, SDL_GAMEPAD_BUTTON_NORTH };
+  for (int i = 0; i < 4; i++) {
+    if (!SDL_GetGamepadButton(g, pos[i])) continue;
+    switch (p->face[i]) { case XI_A: held[RM_A] = true; break; case XI_B: held[RM_B] = true; break; case XI_X: held[RM_X] = true; break; case XI_Y: held[RM_Y] = true; break; }
+  }
+  static const struct { SDL_GamepadButton b; int in; } rest[] = {
+    { SDL_GAMEPAD_BUTTON_BACK, RM_VIEW }, { SDL_GAMEPAD_BUTTON_GUIDE, RM_GUIDE }, { SDL_GAMEPAD_BUTTON_START, RM_MENU },
+    { SDL_GAMEPAD_BUTTON_LEFT_STICK, RM_LS }, { SDL_GAMEPAD_BUTTON_RIGHT_STICK, RM_RS },
+    { SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, RM_LB }, { SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, RM_RB },
+    { SDL_GAMEPAD_BUTTON_DPAD_UP, RM_UP }, { SDL_GAMEPAD_BUTTON_DPAD_DOWN, RM_DOWN },
+    { SDL_GAMEPAD_BUTTON_DPAD_LEFT, RM_LEFT }, { SDL_GAMEPAD_BUTTON_DPAD_RIGHT, RM_RIGHT },
+    // the back paddles: SDL's right/left paddle 1 are the upper ones (R4, L4), paddle 2 the lower (R5, L5)
+    { SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1, RM_R4 }, { SDL_GAMEPAD_BUTTON_LEFT_PADDLE1, RM_L4 },
+    { SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2, RM_R5 }, { SDL_GAMEPAD_BUTTON_LEFT_PADDLE2, RM_L5 },
+  };
+  for (size_t i = 0; i < sizeof rest / sizeof rest[0]; i++) if (SDL_GetGamepadButton(g, rest[i].b)) held[rest[i].in] = true;
+  held[RM_LT] = lt > RM_TRIGGER_PRESS;
+  held[RM_RT] = rt > RM_TRIGGER_PRESS;
+}
+
 static void readPad(Virtual *p) {
   SDL_Gamepad *g = p->pad;
   WORD b = 0;
@@ -193,6 +226,14 @@ static void readPad(Virtual *p) {
   n.sThumbLY = stickY(SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTY));
   n.sThumbRX = stickX(SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHTX));
   n.sThumbRY = stickY(SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHTY));
+  if (remapOn) {
+    bool held[RM_COUNT];
+    heldInputs(p, n.bLeftTrigger, n.bRightTrigger, held);
+    rm_apply(&remap, held, n.bLeftTrigger, n.bRightTrigger, &p->mapped);
+    n.wButtons = p->mapped.buttons;
+    n.bLeftTrigger = p->mapped.lt;
+    n.bRightTrigger = p->mapped.rt;
+  }
   if (memcmp(&n, &p->state.Gamepad, sizeof n) != 0) {
     // trace button changes (not stick wobble) for the log
     static LONG traced;
@@ -250,12 +291,15 @@ static void addPad(SDL_JoystickID id) {
   SDL_CloseGamepad(g);
 }
 
+static void syncKeys(Virtual *p, const RmResult *want);
+
 static void removePad(SDL_JoystickID id) {
   SDL_Gamepad *g = NULL;
   EnterCriticalSection(&lock);
   for (int i = 0; i < MAX_VIRTUAL; i++) {
     if (!pads[i].used || pads[i].id != id) continue;
     g = pads[i].pad;
+    syncKeys(&pads[i], NULL);   // a pad that goes away lets go of its keys
     // and back: if standby takes over, its state at rest arrives as a new packet (no button left held)
     if (pads[i].state.dwPacketNumber >= standbyPad.state.dwPacketNumber) standbyPad.state.dwPacketNumber = pads[i].state.dwPacketNumber + 1;
     pads[i].used = false;
@@ -276,6 +320,41 @@ static void refreshReal(void) {
   LeaveCriticalSection(&lock);
 }
 
+// ── Keys: inputs mapped to the keyboard press keys in whatever window has focus (the game) ──
+
+static void sendKey(unsigned char vk, bool down) {
+  INPUT in; ZeroMemory(&in, sizeof in);
+  in.type = INPUT_KEYBOARD;
+  // by scan code: games that read the keyboard through Raw Input or DirectInput see only scan codes
+  in.ki.wScan = (WORD)MapVirtualKeyW(vk, MAPVK_VK_TO_VSC);
+  in.ki.dwFlags = KEYEVENTF_SCANCODE | (rm_key_extended(vk) ? KEYEVENTF_EXTENDEDKEY : 0) | (down ? 0 : KEYEVENTF_KEYUP);
+  SendInput(1, &in, sizeof in);
+}
+
+/** Brings the keys a pad holds in line with its map's result (SDL thread only; want == NULL lets them all go). */
+static void syncKeys(Virtual *p, const RmResult *want) {
+  int n = want ? want->nkeys : 0;
+  for (int i = 0; i < p->nkeysDown; i++) {
+    bool keep = false;
+    for (int k = 0; k < n; k++) if (want->keys[k] == p->keysDown[i]) keep = true;
+    if (!keep) { sendKey(p->keysDown[i], false); p->keysDown[i] = p->keysDown[--p->nkeysDown]; i--; }
+  }
+  for (int k = 0; k < n; k++) {
+    bool have = false;
+    for (int i = 0; i < p->nkeysDown; i++) if (p->keysDown[i] == want->keys[k]) have = true;
+    if (!have && p->nkeysDown < RM_MAX_KEYS) { sendKey(want->keys[k], true); p->keysDown[p->nkeysDown++] = want->keys[k]; }
+  }
+}
+
+static void loadMap(void) {
+  char text[2048];
+  DWORD n = GetEnvironmentVariableA("VAULT_PAD_MAP", text, sizeof text);
+  if (n == 0 || n >= sizeof text) { rm_default(&remap); remapOn = false; return; }
+  int applied = rm_parse(&remap, text);
+  remapOn = !rm_is_default(&remap);
+  vlog("map '%s': %d pair(s)%s", text, applied, remapOn ? "" : ", same as the defaults");
+}
+
 static DWORD WINAPI sdlThread(LPVOID unused) {
   (void)unused;
   sdlThreadId = GetCurrentThreadId();
@@ -294,6 +373,7 @@ static DWORD WINAPI sdlThread(LPVOID unused) {
   SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1", P);
   if (!SDL_Init(SDL_INIT_GAMEPAD)) { vlog("SDL_Init failed: %s", SDL_GetError()); SetEvent(readyEvent); return 0; }
   vlog("SDL %d.%d.%d ready", SDL_MAJOR_VERSION, SDL_MINOR_VERSION, SDL_MICRO_VERSION);
+  loadMap();
   refreshReal();
   // pads already plugged in arrive as "added" events: take those before telling the program we're ready
   SDL_Event e;
@@ -334,6 +414,8 @@ static DWORD WINAPI sdlThread(LPVOID unused) {
     LeaveCriticalSection(&lock);
     // XInput rumble lasts until changed; SDL's needs a duration, so a long one, renewed by any change.
     // (The pad can't be closed meanwhile: only this thread opens and closes them.)
+    // keys outside the lock too (only this thread touches them)
+    if (remapOn) for (int i = 0; i < MAX_VIRTUAL; i++) if (pads[i].used) syncKeys(&pads[i], &pads[i].mapped);
     for (int i = 0; i < rumbles; i++)
       SDL_RumbleGamepad(rumblePad[i], rumbleLow[i], rumbleHigh[i], (rumbleLow[i] || rumbleHigh[i]) ? 60000 : 0);
   }

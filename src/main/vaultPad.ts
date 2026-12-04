@@ -9,7 +9,8 @@ import { spawn, type ChildProcess } from 'child_process'
 import { existsSync } from 'fs'
 import { join } from 'path'
 import { createInterface } from 'readline'
-import { applyPadEvent, emptySnapshot, parsePadLine, type PadSnapshot } from './padProtocol'
+import { applyPadEvent, emptySnapshot, parsePadLine, readTrackpadSettings, trackpadConfigLine, type PadSnapshot, type TrackpadSettings } from './padProtocol'
+import { getConfig, setConfig } from './database'
 
 /** Where the helper is: in the packaged app's resources, or in the repo's resources/ during development. */
 export function vaultPadPath(): string | null {
@@ -32,8 +33,28 @@ let snapshot: PadSnapshot = emptySnapshot()
 let quitting = false
 const crashes: number[] = []
 
+/** The trackpad mouse's settings (config key "trackpad", on the drive), sent to the helper at start and on change. */
+const TRACKPAD_KEY = 'trackpad'
+let trackpad: TrackpadSettings = readTrackpadSettings(null)
+
+function loadTrackpad(): TrackpadSettings {
+  try { return readTrackpadSettings(getConfig(TRACKPAD_KEY)) } catch { return readTrackpadSettings(null) }
+}
+
+function sendTrackpad(): void {
+  if (child?.stdin && !child.stdin.destroyed) child.stdin.write(trackpadConfigLine(trackpad))
+}
+
 export function startVaultPad(getWindow: () => BrowserWindow | null): void {
   ipcMain.handle('pad:snapshot', () => snapshot)
+  trackpad = loadTrackpad()
+  ipcMain.handle('pad:getTrackpad', () => trackpad)
+  ipcMain.handle('pad:setTrackpad', (_event, next: unknown) => {
+    trackpad = readTrackpadSettings(JSON.stringify(next))
+    try { setConfig(TRACKPAD_KEY, JSON.stringify(trackpad)) } catch (e) { console.error('[vault-pad] could not save trackpad settings:', e) }
+    sendTrackpad()
+    return trackpad
+  })
   app.on('will-quit', stopVaultPad)
   launch(getWindow)
 }
@@ -43,6 +64,8 @@ function launch(getWindow: () => BrowserWindow | null): void {
   if (!exe) { console.log('[vault-pad] no helper for this platform; using Chromium controller support'); return }
   const proc = spawn(exe, [], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
   child = proc
+  proc.stdin?.on('error', () => { /* the helper is gone; its exit handler restarts it */ })
+  sendTrackpad()
   const send = (channel: string, payload: unknown): void => {
     const win = getWindow()
     if (win && !win.isDestroyed()) win.webContents.send(channel, payload)

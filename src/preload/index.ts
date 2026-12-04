@@ -173,6 +173,8 @@ contextBridge.exposeInMainWorld('api', {
   // Vault Pad: controllers read by the helper (see main/vaultPad.ts)
   pad: {
     snapshot: () => ipcRenderer.invoke('pad:snapshot'),
+    getTrackpad: () => ipcRenderer.invoke('pad:getTrackpad'),
+    setTrackpad: (settings: unknown) => ipcRenderer.invoke('pad:setTrackpad', settings),
     onEvent: (cb: (ev: unknown) => void) => {
       const handler = (_event: Electron.IpcRendererEvent, ev: unknown): void => cb(ev)
       ipcRenderer.on('pad:event', handler)
@@ -187,6 +189,11 @@ contextBridge.exposeInMainWorld('api', {
     setEmulator: (name: string, on: boolean) => ipcRenderer.invoke('padAddon:setEmulator', name, on),
     list:        () => ipcRenderer.invoke('padAddon:list'),
     removeAll:   () => ipcRenderer.invoke('padAddon:removeAll')
+  },
+  // A game's controller map, applied by the add-on (main/controllerMap.ts)
+  controls: {
+    get: (filePath: string, platform: string) => ipcRenderer.invoke('controls:get', filePath, platform),
+    set: (filePath: string, map: unknown) => ipcRenderer.invoke('controls:set', filePath, map)
   },
 
   // Platform info

@@ -166,3 +166,21 @@
 }
 
 .switchOn .knob { transform: translateX(16px); }
+
+/* The game's controls: opens the side panel */
+.controlsBtn {
+  flex: none;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.controlsBtn:hover { background: var(--bg-hover); color: var(--text-primary); }
+.controlsBtn:focus-visible,
+:global(html[data-pad-mode]) .controlsBtn:focus { outline: 2px solid var(--accent); outline-offset: 1px; color: var(--text-primary); }
