@@ -59,6 +59,8 @@ interface Props {
    * showing art of an unusual shape whole. For covers saved as padded squares.
    */
   fit?: 'auto' | 'cover'
+  /** false while something open over the modal (a side panel) takes Escape itself */
+  escape?: boolean
   children: ReactNode
 }
 
@@ -73,8 +75,8 @@ interface Props {
  * those. Art far from the frame's shape (square handheld covers) is shown
  * whole over a blurred copy instead.
  */
-export default function PosterModal({ posterPath, frameRatio = 0.72, closing, onClose, bodyWidth = 480, closeButton, fit = 'auto', children }: Props): JSX.Element {
-  useEscapeKey(onClose)
+export default function PosterModal({ posterPath, frameRatio = 0.72, closing, onClose, bodyWidth = 480, closeButton, fit = 'auto', escape = true, children }: Props): JSX.Element {
+  useEscapeKey(onClose, escape)
   const bodyRef = useRef<HTMLDivElement | null>(null)
   const [bodyHeight, setBodyHeight] = useState(460)
   const [ratio, setRatio] = useState(frameRatio)

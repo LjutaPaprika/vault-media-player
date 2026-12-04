@@ -4,6 +4,8 @@ import PosterModal, {
   Actions, Chip, Chips, CloseIcon, PlayIcon, PrimaryButton, SecondaryButton,
   SectionLabel, Spacer, Tile, Tiles, Title
 } from './PosterModal'
+import ControlsPanel from './ControlsPanel'
+import { MAP_INPUTS, type ControllerMap } from '../../../main/controllerMap'
 import styles from './GameLaunchModal.module.css'
 
 export type Status = 'ok' | 'warn' | 'fail' | 'info'
@@ -28,6 +30,9 @@ interface Props {
   closing: boolean
   /** A PC game on Windows: its program, for the controller add-on section (null hides it). */
   addonExe?: string | null
+  /** The launched file (program or ROM) and its platform, for the game's controls (Windows; null hides them). */
+  controlsFile?: string | null
+  controlsPlatform?: string
   onCancel: () => void
   onLaunch: () => void
 }
@@ -140,23 +145,73 @@ function AddonRow({ addon }: { addon: Addon }): JSX.Element {
   )
 }
 
+// ── The game's controls (main/controllerMap.ts), offered while the add-on is on for the game or its emulator ──
+
+interface Controls {
+  available: boolean
+  map: ControllerMap
+  save: (map: ControllerMap) => void
+}
+
+function useControls(file: string | null | undefined, platform: string | undefined, addonOn: boolean | undefined): Controls {
+  const [available, setAvailable] = useState(false)
+  const [map, setMap] = useState<ControllerMap>({})
+  useEffect(() => {
+    if (!file || !platform) return
+    let live = true
+    void window.api.controls.get(file, platform).then((r) => {
+      if (!live || !r.ok) return
+      setAvailable(r.available)
+      setMap(r.map as ControllerMap)
+    })
+    return () => { live = false }
+  }, [file, platform, addonOn])
+  const save = useCallback((next: ControllerMap) => {
+    if (!file) return
+    setMap(next)
+    void window.api.controls.set(file, next as Record<string, string>).then((r) => { if (r.ok) setMap(r.map as ControllerMap) })
+  }, [file])
+  return { available, map, save }
+}
+
+/** One line: "Controls", a hint that Y opens them, and how many inputs this game changes. */
+function ControlsRow({ map, onOpen }: { map: ControllerMap; onOpen: () => void }): JSX.Element {
+  const changed = MAP_INPUTS.filter((i) => map[i] !== undefined).length
+  return (
+    <div className={styles.addonRow}>
+      <span className={styles.addonLabel}>
+        Controls
+        <span className={styles.addonHint}>Y to edit</span>
+      </span>
+      <button type="button" className={styles.controlsBtn} onClick={onOpen}>
+        {changed ? `${changed} changed` : 'Default'}
+      </button>
+    </div>
+  )
+}
+
 /** Launch confirmation for a game: cover, playtime and a system check. */
 export default function GameLaunchModal(p: Props): JSX.Element {
   const overall = overallStatus(p.comparison)
   const addon = usePadAddon(p.addonExe)
   const addonRef = useRef(addon)
   addonRef.current = addon
+  const controls = useControls(p.controlsFile, p.controlsPlatform, addon.status?.on)
+  const [panel, setPanel] = useState(false)
+  const showControls = !!p.controlsFile && controls.available
 
   // A gamepad, through the app's pad navigator (src/renderer/src/nav): it starts on Play (autoFocus), A presses
   // what is highlighted, B closes (PosterModal's Escape), and X switches the controller add-on.
+  // Y opens the game's controls.
   usePadIntercept((btn) => {
+    if (btn === 'y' && showControls) { setPanel(true); return true }
     if (btn !== 'x' || !p.addonExe) return false
     addonRef.current.toggle()
     return true
-  })
+  }, !panel)
 
   return (
-    <PosterModal posterPath={p.posterPath} closing={p.closing} onClose={p.onCancel}>
+    <PosterModal posterPath={p.posterPath} closing={p.closing} onClose={p.onCancel} escape={!panel}>
       <Title>{p.title}</Title>
       <Chips>
         <Chip accent>{p.platform}</Chip>
@@ -171,6 +226,8 @@ export default function GameLaunchModal(p: Props): JSX.Element {
       {p.warning && <div className={styles.notice}>{p.warning}</div>}
       {p.launchError && <div className={`${styles.notice} ${styles.noticeError}`}>{p.launchError}</div>}
       {p.addonExe && <AddonRow addon={addon} />}
+      {showControls && <ControlsRow map={controls.map} onOpen={() => setPanel(true)} />}
+      {panel && <ControlsPanel title={p.title} map={controls.map} onChange={controls.save} onClose={() => setPanel(false)} />}
       <Spacer />
       <Actions>
         <SecondaryButton onClick={p.onCancel}><CloseIcon />Cancel</SecondaryButton>

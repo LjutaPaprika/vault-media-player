@@ -7,6 +7,7 @@ import { basename } from 'path'
 import { getDataPath, getItems } from './database'
 import { vaultPadFile } from './vaultPad'
 import * as addon from './padAddon'
+import { CONTROLLER_MAPS_FILE, getMap, setMap } from './controllerMapStore'
 
 const EMULATOR_LABELS: Record<string, string> = {
   gopher64: 'gopher64 (N64)',
@@ -42,7 +43,11 @@ function reply<T extends object>(f: () => T): Reply<T> {
 
 export interface AddonListEntry { kind: 'game' | 'emulator'; key: string; label: string; status: addon.AddonStatus; installed: boolean }
 
-export function registerPadAddonIpc(resolveRoot: () => string, emulatorExe: (driveRoot: string, name: string) => string): void {
+export function registerPadAddonIpc(
+  resolveRoot: () => string,
+  emulatorExe: (driveRoot: string, name: string) => string,
+  emulatorFor: (platform: string) => string | null
+): void {
   const supported = process.platform === 'win32'
   const game = (exe: string): addon.AddonOwner => ({ kind: 'game', exe })
   const emu = (name: string): addon.AddonOwner => ({ kind: 'emulator', name })
@@ -77,6 +82,28 @@ export function registerPadAddonIpc(resolveRoot: () => string, emulatorExe: (dri
       const r = addon.disable(ctx, emu(name))
       return { status: addon.status(ctx, emu(name), exe), kept: r.kept }
     })
+  })
+
+  // A game's controller map (main/controllerMap.ts). The panel is offered while the add-on is on for the game,
+  // or for its emulator: the add-on is what applies the map.
+  ipcMain.handle('controls:get', (_e, filePath: string, platform: string) => {
+    if (!supported) return { ok: false, error: 'unsupported' }
+    return reply(() => {
+      const root = resolveRoot()
+      const ctx = context(root)
+      let available = false
+      if (platform === 'pc') available = addon.status(ctx, game(filePath)).on
+      else {
+        const name = emulatorFor(platform)
+        if (name && name in addon.EMULATOR_XINPUT) available = addon.status(ctx, emu(name), emulatorExe(root, name)).on
+      }
+      return { available, map: getMap(root, filePath, getDataPath(CONTROLLER_MAPS_FILE)) }
+    })
+  })
+
+  ipcMain.handle('controls:set', (_e, filePath: string, map: unknown) => {
+    if (!supported) return { ok: false, error: 'unsupported' }
+    return reply(() => ({ map: setMap(resolveRoot(), filePath, map, getDataPath(CONTROLLER_MAPS_FILE)) }))
   })
 
   /** Every emulator the add-on can serve, and every game it is on for. Takes over hand-placed copies once. */

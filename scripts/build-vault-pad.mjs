@@ -27,6 +27,7 @@ const ASSETS = {
 const root = new URL('..', import.meta.url).pathname.replace(/^\/([a-z]:)/i, '$1')
 const src = join(root, 'native', 'vault-pad', 'vault-pad.c')
 const testSrc = join(root, 'native', 'vault-pad', 'trackpad_test.c')
+const remapTestSrc = join(root, 'native', 'vault-xinput', 'remap_test.c')
 const cache = join(root, 'node_modules', '.cache', 'vault-pad')
 mkdirSync(cache, { recursive: true })
 
@@ -107,10 +108,12 @@ async function buildWindows() {
   const obj = join(cache, 'obj')
   mkdirSync(out, { recursive: true })
   mkdirSync(obj, { recursive: true })
-  // the trackpad math's checks run first; a failure stops the build
+  // the trackpad math's and the remap's checks run first; a failure stops the build
   msvc([
     `cl /nologo /O2 /W4 /WX /MT /utf-8 "${testSrc}" /Fo"${obj}\\\\" /Fe"${join(obj, 'trackpad_test.exe')}"`,
     `"${join(obj, 'trackpad_test.exe')}"`,
+    `cl /nologo /O2 /W4 /WX /MT /utf-8 "${remapTestSrc}" /Fo"${obj}\\\\" /Fe"${join(obj, 'remap_test.exe')}"`,
+    `"${join(obj, 'remap_test.exe')}"`,
     `cl /nologo /O2 /W4 /WX /MT /utf-8 "${src}" /Fo"${obj}\\\\" /I"${join(sdlDir, 'include')}"` +
       ` /link /LIBPATH:"${join(sdlDir, 'lib', 'x64')}" SDL3.lib user32.lib /SUBSYSTEM:CONSOLE /OUT:"${join(out, 'vault-pad.exe')}"`
   ])

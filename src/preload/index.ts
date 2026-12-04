@@ -190,6 +190,11 @@ contextBridge.exposeInMainWorld('api', {
     list:        () => ipcRenderer.invoke('padAddon:list'),
     removeAll:   () => ipcRenderer.invoke('padAddon:removeAll')
   },
+  // A game's controller map, applied by the add-on (main/controllerMap.ts)
+  controls: {
+    get: (filePath: string, platform: string) => ipcRenderer.invoke('controls:get', filePath, platform),
+    set: (filePath: string, map: unknown) => ipcRenderer.invoke('controls:set', filePath, map)
+  },
 
   // Platform info
   platform: process.platform

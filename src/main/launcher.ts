@@ -13,6 +13,8 @@ import { MAC_WINE_PREFIX, MAC_WINE_BIN, MAC_GPTK_DYLD_PATHS } from './winePrefix
 import { vaultPadEnvFor } from './vaultPadLaunch'
 import { emulatorExeName, emulatorOverride } from './emulatorChoice'
 import { refreshAddon } from './padAddonHost'
+import { getDataPath } from './database'
+import { CONTROLLER_MAPS_FILE, controllerMapEnv } from './controllerMapStore'
 
 // ─── Emulator map ─────────────────────────────────────────────────────────────
 
@@ -297,13 +299,13 @@ function ensureMpvConfig(mpvExePath: string, hwdec: string): string {
 
 // ─── Spawn helpers ────────────────────────────────────────────────────────────
 
-function spawnDetached(exe: string, args: string[]): void {
+function spawnDetached(exe: string, args: string[], extraEnv: Record<string, string> = {}): void {
   const opts = {
     cwd: dirname(exe),
     detached: true,
     stdio: 'ignore' as const,
     // with Vault Pad's XInput library beside the program, what it needs to see its controllers
-    env: { ...process.env, ...vaultPadEnvFor(exe) }
+    env: { ...process.env, ...vaultPadEnvFor(exe), ...extraEnv }
   }
   if (process.platform === 'win32') {
     // Shell-wrap to dodge EACCES from CreateProcess on exFAT removable drives.
@@ -399,7 +401,19 @@ export function openAudio(filePath: string, driveRoot: string): void {
   }
 }
 
+/** The emulator Vault starts a platform's games with on this OS (null: none). */
+export function emulatorNameFor(platform: string): string | null {
+  return emulatorOverride(platform, process.platform) ?? PLATFORM_EMULATOR[platform] ?? null
+}
+
+/** The game's controller map for Vault Pad's XInput add-on (main/controllerMap.ts), if it changes anything. */
+function padMapEnv(driveRoot: string, filePath: string): Record<string, string> {
+  if (process.platform !== 'win32') return {}
+  try { return controllerMapEnv(driveRoot, filePath, getDataPath(CONTROLLER_MAPS_FILE)) } catch { return {} }
+}
+
 export function launchGame(filePath: string, platform: string, driveRoot: string): void {
+  const padEnv = padMapEnv(driveRoot, filePath)
   // Backstop: startup already reconciles these, but a game launched on a PC
   // where the app was opened before the drive settled would otherwise write its
   // save to the host. Idempotent and cheap - a few lstat calls.
@@ -418,7 +432,7 @@ export function launchGame(filePath: string, platform: string, driveRoot: string
         try { restoreRegistrySettings(driveRoot, filePath) } catch { /* never block a launch */ }
         // the controller add-on, if on for this game, brought up to this Vault's version
         refreshAddon(driveRoot, { kind: 'game', exe: filePath })
-        spawnDetached(filePath, [])
+        spawnDetached(filePath, [], padEnv)
       } catch (err) {
         abandonGameSession(filePath)
         throw err
@@ -541,7 +555,7 @@ export function launchGame(filePath: string, platform: string, driveRoot: string
     // output folder (nvram, inp, sta, snap, ... and the Mac ini's cfg) against
     // its working directory, which would otherwise be wherever Vault was
     // launched from - "/" for a Mac app opened from the Dock.
-    const child = spawn(emulatorExe, args, { stdio: 'ignore', cwd: mameDir })
+    const child = spawn(emulatorExe, args, { stdio: 'ignore', cwd: mameDir, env: { ...process.env, ...padEnv } })
     child.unref()
     startPlaytimeSession(filePath, basename(emulatorExe))
     return
@@ -549,7 +563,7 @@ export function launchGame(filePath: string, platform: string, driveRoot: string
 
   if (platform === 'xbox') {
     // xemu picks up xemu.toml next to xemu.exe; cwd ensures the relative bootrom/flashrom/hdd paths resolve.
-    spawnDetached(emulatorExe, ['-dvd_path', filePath])
+    spawnDetached(emulatorExe, ['-dvd_path', filePath], padEnv)
     startPlaytimeSession(filePath, basename(emulatorExe))
     return
   }
@@ -601,6 +615,6 @@ export function launchGame(filePath: string, platform: string, driveRoot: string
     return
   }
 
-  spawnDetached(emulatorExe, [filePath])
+  spawnDetached(emulatorExe, [filePath], padEnv)
   startPlaytimeSession(filePath, basename(emulatorExe))
 }
