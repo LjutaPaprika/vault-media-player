@@ -1,27 +1,23 @@
-// A game's controls: each of your controller's inputs and what it does in this game (main/controllerMap.ts),
-// changed by pressing the button or key it should become. Vault Pad's XInput add-on applies the map when the
-// game starts. Slides in from the right over the launch window.
+// A game's controls, over the launch window: a page per context the game lists (main/gameControls.ts), each a
+// controller with what every input does there (ControllerDiagram). While Vault Pad's add-on is on, each label also
+// remaps its input: choose it, then press the button or key it should become (main/controllerMap.ts); the map is
+// the game's, so it shows on every page. The add-on applies it when the game starts. LB/RB turn the pages.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { usePadBack, usePadCapture, usePadIntercept } from '../nav/hooks'
 import {
-  MAP_INPUTS, PADDLES, heldInputs, inputLabel, isMappableKey, outputLabel, outputOf, setInput,
-  type ControllerMap, type MapInput
+  MAP_INPUTS, PADDLES, heldInputs, isMappableKey, setInput, type ControllerMap, type MapInput
 } from '../../../main/controllerMap'
 import { applyPadEvent, emptySnapshot, type PadEvent, type PadSnapshot } from '../../../main/padProtocol'
+import type { GameControls } from '../../../main/gameControls'
+import ControllerDiagram from './ControllerDiagram'
 import styles from './ControlsPanel.module.css'
 
 /** How long a row waits for a press before giving up */
 const CAPTURE_MS = 6000
-
-const GROUPS: MapInput[][] = [
-  ['a', 'b', 'x', 'y'],
-  ['lb', 'rb', 'lt', 'rt'],
-  ['ls', 'rs', 'view', 'menu'],
-  ['up', 'down', 'left', 'right'],
-  ['l4', 'l5', 'r4', 'r5']
-]
+/** The fade-out's length (ControlsPanel.module.css, .closing) */
+const CLOSE_MS = 140
 
 /** The inputs held right now on any controller Vault Pad reads. */
 function heldNow(snap: PadSnapshot): Map<number, Set<MapInput>> {
@@ -81,88 +77,140 @@ function useCapture(active: boolean, onPress: (out: string) => void, onTimeout: 
 interface Props {
   title: string
   map: ControllerMap
+  /** what the buttons do in this game, page by page (game.json "controls"), if known */
+  controls: GameControls | null
+  /** the add-on is on for this game, so the map can change */
+  editable: boolean
   onChange: (map: ControllerMap) => void
   onClose: () => void
 }
 
-export default function ControlsPanel({ title, map, onChange, onClose }: Props): JSX.Element {
+export default function ControlsPanel({ title, map, controls, editable, onChange, onClose }: Props): JSX.Element {
   const [capturing, setCapturing] = useState<MapInput | null>(null)
-  const rows = useRef(new Map<MapInput, HTMLButtonElement>())
+  const labels = useRef(new Map<MapInput, HTMLButtonElement>())
+  const tabs = useRef<(HTMLButtonElement | null)[]>([])
+  const pages = controls?.contexts ?? [null]
+  const [page, setPage] = useState(0)
+  // the panel itself holds focus until a move: nothing is highlighted when it opens
+  const panel = useRef<HTMLElement>(null)
+  const resting = (): boolean => document.activeElement === panel.current
+
+  // closing fades out first, then tells the launch window
+  const [closing, setClosing] = useState(false)
+  const closeTimer = useRef<ReturnType<typeof setTimeout>>()
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+  const close = useCallback(() => {
+    if (closeTimer.current) return
+    setClosing(true)
+    closeTimer.current = setTimeout(() => onCloseRef.current(), CLOSE_MS)
+  }, [])
+  useEffect(() => () => clearTimeout(closeTimer.current), [])
+
+  const register = useCallback((input: MapInput, el: HTMLButtonElement | null) => {
+    if (el) labels.current.set(input, el)
+    else labels.current.delete(input)
+  }, [])
+
+  const turn = useCallback((to: number) => {
+    const next = Math.max(0, Math.min(pages.length - 1, to))
+    if (next === page) return
+    // keep the focused input's label focused on the new page; otherwise the page's tab
+    const input = document.activeElement?.getAttribute('data-input') as MapInput | null
+    setPage(next)
+    // nothing highlighted yet: turning pages doesn't bring the highlight up
+    if (resting()) return
+    requestAnimationFrame(() => (input && labels.current.get(input)) ? labels.current.get(input)!.focus() : tabs.current[next]?.focus())
+  }, [pages.length, page])
 
   const assign = useCallback((input: MapInput, pressed: string) => {
-    // a paddle is no Xbox output: pressing the row's own paddle (or another) leaves it doing nothing
+    // a paddle is no Xbox output: pressing the label's own paddle (or another) leaves it doing nothing
     const out = (PADDLES as readonly string[]).includes(pressed) ? 'none' : pressed
     onChange(setInput(map, input, out))
     setCapturing(null)
-    rows.current.get(input)?.focus()
+    labels.current.get(input)?.focus()
   }, [map, onChange])
 
-  useCapture(capturing !== null, (out) => { if (capturing) assign(capturing, out) }, () => setCapturing(null))
+  const clear = useCallback((input: MapInput) => onChange(setInput(map, input, 'none')), [map, onChange])
 
-  // B closes the panel (not the launch window behind it); X clears the highlighted row
-  usePadBack(onClose, capturing === null)
+  useCapture(capturing !== null, (out) => { if (capturing) assign(capturing, out) }, () => {
+    const input = capturing
+    setCapturing(null)
+    if (input) labels.current.get(input)?.focus()
+  })
+
+  // B closes the panel (not the launch window behind it); LB/RB turn pages; X clears the highlighted label.
+  // While nothing is highlighted, the first move highlights where the panel starts (A when editing, else the page's
+  // tab) and A does nothing.
+  usePadBack(close, capturing === null)
   usePadIntercept((p, focused) => {
-    if (p !== 'x') return false
+    if (p === 'lb' || p === 'rb') { turn(page + (p === 'rb' ? 1 : -1)); return true }
+    if (focused && focused === panel.current) {
+      if (p === 'up' || p === 'down' || p === 'left' || p === 'right') (editable ? labels.current.get('a') : tabs.current[page])?.focus()
+      return p !== 'back'
+    }
+    if (p !== 'x' || !editable) return false
     const input = focused?.getAttribute('data-input') as MapInput | null
-    if (input) onChange(setInput(map, input, 'none'))
+    if (input) clear(input)
     return true
   }, capturing === null)
 
   useEffect(() => {
     if (capturing) return
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape') return
-      e.stopImmediatePropagation()
-      onClose()
+      if (e.key === 'Escape') { e.stopImmediatePropagation(); close(); return }
+      // Q/E or PageUp/PageDown turn pages from the keyboard
+      const dir = e.code === 'KeyE' || e.code === 'PageDown' ? 1 : e.code === 'KeyQ' || e.code === 'PageUp' ? -1 : 0
+      if (dir) { e.preventDefault(); e.stopImmediatePropagation(); turn(page + dir) }
     }
     window.addEventListener('keydown', onKey, { capture: true })
     return () => window.removeEventListener('keydown', onKey, { capture: true })
-  }, [capturing, onClose])
+  }, [capturing, close, page, turn])
+
+  // open with nothing highlighted: focus rests on the panel itself
+  useEffect(() => {
+    requestAnimationFrame(() => panel.current?.focus())
+  }, [])
 
   const changed = MAP_INPUTS.filter((i) => map[i] !== undefined).length
+  const hints = [editable && 'A change · X clear', pages.length > 1 && 'LB RB pages', 'B back'].filter(Boolean).join(' · ')
 
   return createPortal(
-    <div className={styles.backdrop} data-pad-scope onClick={() => { if (!capturing) onClose() }}>
-      <aside className={styles.panel} onClick={(e) => e.stopPropagation()} aria-label={`Controls: ${title}`}>
+    <div className={`${styles.backdrop} ${closing ? styles.backdropClosing : ''}`} data-pad-scope onClick={() => { if (!capturing) close() }}>
+      <section ref={panel} tabIndex={-1} data-pad data-pad-own-ring className={`${styles.panel} ${closing ? styles.closing : ''}`}
+        onClick={(e) => e.stopPropagation()} aria-label={`Controls: ${title}`}>
         <header className={styles.head}>
-          <span className={styles.heading}>Controls</span>
-          <span className={styles.game}>{title}</span>
-        </header>
-        <div className={styles.list}>
-          {GROUPS.map((group, g) => (
-            <div key={g} className={styles.group}>
-              {group.map((input, i) => {
-                const out = outputOf(map, input)
-                const isChanged = map[input] !== undefined
-                const waiting = capturing === input
-                return (
-                  <button
-                    key={input}
-                    ref={(el) => { if (el) rows.current.set(input, el); else rows.current.delete(input) }}
-                    type="button"
-                    data-input={input}
-                    className={`${styles.row} ${waiting ? styles.rowWaiting : ''}`}
-                    autoFocus={g === 0 && i === 0}
-                    onClick={() => setCapturing(input)}
-                    onContextMenu={(e) => { e.preventDefault(); onChange(setInput(map, input, 'none')) }}
-                  >
-                    <span className={styles.input}>{inputLabel(input)}</span>
-                    <span className={`${styles.output} ${isChanged ? styles.outputChanged : ''} ${out === 'none' ? styles.outputNone : ''}`}>
-                      {waiting ? 'Press a button or key' : outputLabel(out)}
-                    </span>
-                  </button>
-                )
-              })}
+          <div className={styles.titles}>
+            <span className={styles.heading}>Controls</span>
+            <span className={styles.game}>{title}</span>
+          </div>
+          {pages.length > 1 && (
+            <div className={styles.tabs} role="tablist">
+              <span className={styles.shoulder}>LB</span>
+              {pages.map((ctx, i) => (
+                <button key={i} ref={(el) => { tabs.current[i] = el }} type="button" role="tab" aria-selected={i === page}
+                  className={`${styles.tab} ${i === page ? styles.tabOn : ''}`}
+                  onClick={() => turn(i)} disabled={capturing !== null}>
+                  {ctx?.name}
+                </button>
+              ))}
+              <span className={styles.shoulder}>RB</span>
             </div>
-          ))}
+          )}
+        </header>
+        <div className={styles.stage}>
+          <ControllerDiagram context={pages[page]} map={map} editable={editable} capturing={capturing}
+            onPick={setCapturing} onClear={clear} register={register} />
         </div>
         <footer className={styles.foot}>
-          <span className={styles.hints}>A change · X clear · B back</span>
-          <button type="button" className={styles.reset} disabled={changed === 0 || capturing !== null} onClick={() => onChange({})}>
-            Reset
-          </button>
+          <span className={styles.hints}>{capturing ? 'Press a button or key · wait to cancel' : hints}</span>
+          {editable && (
+            <button type="button" className={styles.reset} disabled={changed === 0 || capturing !== null} onClick={() => onChange({})}>
+              Reset
+            </button>
+          )}
         </footer>
-      </aside>
+      </section>
     </div>,
     document.body
   )

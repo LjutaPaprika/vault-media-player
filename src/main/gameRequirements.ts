@@ -36,7 +36,7 @@ export interface GameRequirements {
 }
 
 /** The games/pc/<game> folder an executable belongs to, however deep the exe sits. */
-function pcGameDir(exePath: string): string | null {
+export function pcGameDir(exePath: string): string | null {
   let dir = dirname(exePath)
   for (;;) {
     const parent = dirname(dir)

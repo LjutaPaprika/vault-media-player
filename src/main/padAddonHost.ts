@@ -8,6 +8,7 @@ import { getDataPath, getItems } from './database'
 import { vaultPadFile } from './vaultPad'
 import * as addon from './padAddon'
 import { CONTROLLER_MAPS_FILE, getMap, setMap } from './controllerMapStore'
+import { readGameControls } from './gameControlsFile'
 
 const EMULATOR_LABELS: Record<string, string> = {
   gopher64: 'gopher64 (N64)',
@@ -84,10 +85,12 @@ export function registerPadAddonIpc(
     })
   })
 
-  // A game's controller map (main/controllerMap.ts). The panel is offered while the add-on is on for the game,
-  // or for its emulator: the add-on is what applies the map.
+  // A game's controls: what each button does in it (main/gameControls.ts), on every platform, and its controller
+  // map (main/controllerMap.ts), which can change only while the add-on is on for the game or its emulator: the
+  // add-on is what applies the map.
   ipcMain.handle('controls:get', (_e, filePath: string, platform: string) => {
-    if (!supported) return { ok: false, error: 'unsupported' }
+    const actions = platform === 'pc' ? readGameControls(filePath) : null
+    if (!supported) return { ok: true, available: false, map: {}, actions }
     return reply(() => {
       const root = resolveRoot()
       const ctx = context(root)
@@ -97,7 +100,7 @@ export function registerPadAddonIpc(
         const name = emulatorFor(platform)
         if (name && name in addon.EMULATOR_XINPUT) available = addon.status(ctx, emu(name), emulatorExe(root, name)).on
       }
-      return { available, map: getMap(root, filePath, getDataPath(CONTROLLER_MAPS_FILE)) }
+      return { available, map: getMap(root, filePath, getDataPath(CONTROLLER_MAPS_FILE)), actions }
     })
   })
 

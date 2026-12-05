@@ -438,7 +438,7 @@ interface Window {
       removeAll:   () => Promise<PadAddonReply<{ removed: string[]; kept: { file: string; why: string }[] }>>
     }
     controls: {
-      get: (filePath: string, platform: string) => Promise<PadAddonReply<{ available: boolean; map: Record<string, string> }>>
+      get: (filePath: string, platform: string) => Promise<PadAddonReply<{ available: boolean; map: Record<string, string>; actions: { contexts: { name: string; actions: Record<string, string[]> }[] } | null }>>
       set: (filePath: string, map: Record<string, string>) => Promise<PadAddonReply<{ map: Record<string, string> }>>
     }
     platform: NodeJS.Platform
