@@ -312,7 +312,8 @@ function move(dir: Dir): void {
   const vertical = dir === 'up' || dir === 'down'
   const clipCache = new Map<Element, boolean>()
   const all = reachableIn(scope).filter((el) => {
-    if (el === cur) return false
+    // never onto what holds the current item (a panel resting with focus on itself)
+    if (el === cur || el.contains(cur)) return false
     const away = scrolledAway(el, clipCache)
     return !away || away.contains(cur)
   })
@@ -325,8 +326,9 @@ function move(dir: Dir): void {
   if (i < 0) {
     // Nothing more that way: show the rest of the page (text below the last item, say)
     if ((dir === 'up' || dir === 'down') && from === 'content') {
+      // only what scrolls inside the open layer: a window over a page never scrolls the page behind it
       const box = scrollParent(cur)
-      if (box) box.scrollBy({ top: (dir === 'down' ? 1 : -1) * box.clientHeight * 0.3 })
+      if (box && (scope === document.body || scope.contains(box))) box.scrollBy({ top: (dir === 'down' ? 1 : -1) * box.clientHeight * 0.3 })
     }
     return
   }
@@ -418,7 +420,8 @@ function page(delta: 1 | -1): void {
   const cur = current(scope)
   // In the sidebar, or on a page with nothing to select (Stats): LT/RT scroll the page itself
   const box = (cur && regionOf(cur) === 'content' && scrollParent(cur)) || (scope === document.body ? contentScroller() : null)
-  if (!box) return
+  // never the page behind an open window
+  if (!box || (scope !== document.body && !scope.contains(box))) return
   if (!cur || !box.contains(cur)) { box.scrollBy({ top: delta * box.clientHeight * PAGE_SHARE }); return }
   const before = rectOf(cur)
   const top = box.scrollTop
