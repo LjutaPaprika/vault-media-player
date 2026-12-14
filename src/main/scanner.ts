@@ -4,6 +4,7 @@ import { execSync } from 'child_process'
 import { upsertItem, getStoredFileTimes, deleteOrphanedEntries, migrateRenamedPaths, updateTechInfo, needsTechInfo, setConfig, getStoredDirTimes, setStoredDirTimes, retireOtherGameExes } from './database'
 import { probeFile, probeAudioFileSync } from './mediaInfo'
 import { updateAlbumJson } from './albumJson'
+import { seriesTitleFromFolder } from './seriesTitle'
 
 // macOS Finder drops these into any directory it touches — `.DS_Store` for
 // folder metadata, `._<name>` AppleDouble sidecars carrying resource forks and
@@ -664,7 +665,7 @@ function scanEpisodeCategory(rootDir: string, category: string): number {
     if (!entry.isDirectory()) continue
     const showDir = join(rootDir, entry.name)
     const posterRes = findPosterStrict(showDir)
-    const seriesTitle = titleFromFilename(entry.name)
+    const seriesTitle = seriesTitleFromFolder(entry.name)
     const year = yearFromFilename(entry.name)
     const episodeMap = loadEpisodeMap(showDir)
     count += scanEpisodes(showDir, seriesTitle, year, posterRes.path, category, undefined, episodeMap, undefined, !posterRes.readable)

@@ -5,6 +5,7 @@
 import { existsSync, readdirSync, readFileSync } from 'fs'
 import { join } from 'path'
 import type { WatchOrder } from '../renderer/src/utils/episodeOrder'
+import { seriesTitleFromFolder } from './seriesTitle'
 
 /** The show's folder under media/<category>, matched as the scanner names the show. */
 export function resolveSeriesDir(root: string, seriesTitle: string, category: string): string | null {
@@ -14,12 +15,7 @@ export function resolveSeriesDir(root: string, seriesTitle: string, category: st
   try {
     const match = readdirSync(categoryDir, { withFileTypes: true }).find((d) => {
       if (!d.isDirectory()) return false
-      const processed = d.name
-        .replace(/\s*\(\d{4}\).*$/, '')
-        .replace(/\s*\[.*?\]/g, '')
-        .replace(/\./g, ' ')
-        .trim()
-      return processed === seriesTitle
+      return seriesTitleFromFolder(d.name) === seriesTitle
     })
     return match ? join(categoryDir, match.name) : null
   } catch { return null }
