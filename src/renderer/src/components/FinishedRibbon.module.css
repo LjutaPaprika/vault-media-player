@@ -1,0 +1,20 @@
+.ribbon {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 46px;
+  height: 46px;
+  color: #2a1d04;
+  background: linear-gradient(45deg, #c98f22, #ffd166);
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+  pointer-events: none;
+}
+
+.ribbon svg {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 18px;
+  height: 18px;
+  overflow: visible;
+}

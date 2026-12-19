@@ -63,9 +63,11 @@
   }
 }
 
-/* Cover column: sized from script to the frame ratio at the details' height. */
+/* Cover column: sized from script to the frame ratio at the details' height.
+   In a window too narrow for both, it gives way rather than the details. */
 .art {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   align-self: stretch;
   position: relative;
   overflow: hidden;
@@ -100,11 +102,14 @@
   opacity: 0.5;
 }
 
+/* Never taller than the modal (its 92vh less the border): in a short window a list inside gives way, instead of
+   pushing the buttons out of view. */
 .body {
   position: relative;
   flex: none;
   max-width: 94vw;
   min-height: 460px;
+  max-height: calc(92vh - 2px);
   display: flex;
 }
 
@@ -137,6 +142,11 @@
   flex-direction: column;
   gap: 10px;
   padding: 30px 32px 26px;
+}
+
+/* A short window: less air, so everything still fits without scrolling */
+@media (max-height: 680px) {
+  .content { padding: 20px 32px 18px; }
 }
 
 .close {

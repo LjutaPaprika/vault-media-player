@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { usePadIntercept } from '../nav/hooks'
 import PosterModal, {
   Actions, Chip, Chips, CloseIcon, PlayIcon, PrimaryButton, SecondaryButton,
-  SectionLabel, Spacer, Tile, Tiles, Title
+  Spacer, Tile, Tiles, Title
 } from './PosterModal'
 import type { GameControls } from '../../../main/gameControls'
 import ControlsPanel from './ControlsPanel'
@@ -24,6 +24,10 @@ interface Props {
   emulator: string | null
   playtime: string | null
   posterPath: string | null
+  finished: boolean
+  /** When it was finished (unix seconds), if known. */
+  finishedAt: number | null
+  onFinished: (finished: boolean) => void
   comparison: CompareRow[] | null
   warning: string | null
   launchError: string | null
@@ -51,22 +55,23 @@ function StatusIcon({ status }: { status: Status }): JSX.Element {
   )
 }
 
-/** Each spec as one line: what you have, with what's required underneath. */
-function SpecList({ rows }: { rows: CompareRow[] | null }): JSX.Element {
-  if (!rows) return <p className={styles.detecting}>Detecting system specs…</p>
+/** The system check: the verdict, then each spec as what you have with what's required underneath. */
+function SystemCheck({ rows }: { rows: CompareRow[] | null }): JSX.Element {
+  const overall = overallStatus(rows)
   return (
-    <ul className={styles.specList}>
-      {rows.map((r) => (
-        <li key={r.label} className={styles.spec}>
+    <div className={styles.system}>
+      <div className={styles.verdict}><StatusIcon status={overall.status} />{overall.text}</div>
+      {rows?.map((r) => (
+        <div key={r.label} className={styles.spec}>
           <StatusIcon status={r.status} />
           <span className={styles.specLabel}>{r.label}</span>
           <span className={styles.specBody}>
             <span className={styles.specActual}>{r.actual}</span>
             <span className={styles.specReq}>Required: {r.required}</span>
           </span>
-        </li>
+        </div>
       ))}
-    </ul>
+    </div>
   )
 }
 
@@ -116,7 +121,29 @@ function usePadAddon(exe: string | null | undefined): Addon {
   return { status, busy, error, toggle: () => { void toggle() } }
 }
 
-/** One line: "Any controller", a hint that X toggles it, and an on/off switch. Always the same height. */
+/** Beside the playtime: whether you finished the game, and the month you did. */
+function FinishedTile({ on, at, onChange }: { on: boolean; at: number | null; onChange: (on: boolean) => void }): JSX.Element {
+  const when = on && at !== null ? new Date(at * 1000).toLocaleDateString('en', { month: 'short', year: 'numeric' }) : null
+  return (
+    <Tile
+      label={when ? `Finished ${when}` : 'Finished'}
+      value={
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-label="Finished"
+          className={`${styles.switch} ${on ? styles.switchOn : ''}`}
+          onClick={() => onChange(!on)}
+        >
+          <span className={styles.knob} />
+        </button>
+      }
+    />
+  )
+}
+
+/** "Any controller", the button that toggles it, and an on/off switch. A problem takes the label's place. */
 function AddonRow({ addon }: { addon: Addon }): JSX.Element {
   const s = addon.status
   const on = !!s?.on
@@ -124,12 +151,15 @@ function AddonRow({ addon }: { addon: Addon }): JSX.Element {
   const why = blocked ? s!.problems.join(' ') : undefined
   return (
     <div className={styles.addonRow}>
-      <span className={styles.addonLabel}>
-        Any controller
-        {s?.warnings.length ? <span className={styles.addonWarn} title={s.warnings.join(' ')}>!</span> : null}
-        <span className={styles.addonHint}>X to toggle</span>
-      </span>
-      {addon.error && <span className={styles.addonError} title={addon.error}>{addon.error}</span>}
+      {addon.error
+        ? <span className={styles.addonError} title={addon.error}>{addon.error}</span>
+        : (
+          <span className={styles.addonLabel}>
+            Any controller
+            {s?.warnings.length ? <span className={styles.addonWarn} title={s.warnings.join(' ')}>!</span> : null}
+            <kbd className={styles.key}>X</kbd>
+          </span>
+        )}
       <button
         type="button"
         role="switch"
@@ -180,17 +210,17 @@ function useControls(file: string | null | undefined, platform: string | undefin
   return { available, map, actions, save }
 }
 
-/** One line: "Controls", a hint that Y opens them, and how many inputs this game changes. */
+/** "Controls", the button that opens them, and how many inputs this game changes. */
 function ControlsRow({ map, editable, onOpen }: { map: ControllerMap; editable: boolean; onOpen: () => void }): JSX.Element {
   const changed = MAP_INPUTS.filter((i) => map[i] !== undefined).length
   return (
     <div className={styles.addonRow}>
       <span className={styles.addonLabel}>
         Controls
-        <span className={styles.addonHint}>{editable ? 'Y to edit' : 'Y to view'}</span>
+        <kbd className={styles.key}>Y</kbd>
       </span>
       <button type="button" className={styles.controlsBtn} onClick={onOpen}>
-        {changed && editable ? `${changed} changed` : editable ? 'Default' : 'View'}
+        {changed && editable ? `${changed} changed` : editable ? 'Edit' : 'View'}
       </button>
     </div>
   )
@@ -198,7 +228,6 @@ function ControlsRow({ map, editable, onOpen }: { map: ControllerMap; editable: 
 
 /** Launch confirmation for a game: cover, playtime and a system check. */
 export default function GameLaunchModal(p: Props): JSX.Element {
-  const overall = overallStatus(p.comparison)
   const addon = usePadAddon(p.addonExe)
   const addonRef = useRef(addon)
   addonRef.current = addon
@@ -225,14 +254,23 @@ export default function GameLaunchModal(p: Props): JSX.Element {
       </Chips>
       <Tiles>
         <Tile value={p.playtime ?? '—'} label={p.playtime ? 'Played' : 'Not played yet'} />
-        <Tile value={<StatusIcon status={overall.status} />} label={overall.text} />
+        <FinishedTile on={p.finished} at={p.finishedAt} onChange={p.onFinished} />
       </Tiles>
-      <SectionLabel>System check</SectionLabel>
-      <SpecList rows={p.comparison} />
-      {p.warning && <div className={styles.notice}>{p.warning}</div>}
-      {p.launchError && <div className={`${styles.notice} ${styles.noticeError}`}>{p.launchError}</div>}
-      {p.addonExe && <AddonRow addon={addon} />}
-      {showControls && <ControlsRow map={controls.map} editable={controls.available} onOpen={() => setPanel(true)} />}
+      {/* Why it didn't start takes the system check's place, so the window never outgrows the screen */}
+      {p.launchError
+        ? <div className={`${styles.notice} ${styles.noticeError}`}>{p.launchError}</div>
+        : (
+          <>
+            <SystemCheck rows={p.comparison} />
+            {p.warning && <div className={styles.notice}>{p.warning}</div>}
+          </>
+        )}
+      {(p.addonExe || showControls) && (
+        <div className={styles.controller}>
+          {p.addonExe && <AddonRow addon={addon} />}
+          {showControls && <ControlsRow map={controls.map} editable={controls.available} onOpen={() => setPanel(true)} />}
+        </div>
+      )}
       {panel && (
         <ControlsPanel title={p.title} map={controls.available ? controls.map : {}} controls={controls.actions}
           editable={controls.available} onChange={controls.save} onClose={() => setPanel(false)} />

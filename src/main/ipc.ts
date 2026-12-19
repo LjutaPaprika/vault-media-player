@@ -46,8 +46,9 @@ const MAX_OPEN_CBZ = 1
 const CBZ_PAGE_CACHE_BYTES = 96 * 1024 * 1024
 
 const openCbzFiles = new Map<string, OpenCbz>()
-import { getConfig, setConfig, getItems, getItem, getExtras, clearStoredDirTimes, getTechInfo, getDurationsForCategory, setLastOpened, setWatched, setGenre, getStats, getDbPath, rerootPaths, getFavourites, setFavourite, probeDrive, getAllPosterPaths, getEpisodePaths, getBookmarks, addBookmark, removeBookmark, getBookSettings, setBookSettings, getWatchlist, setWatching, markWatchChecked, getSeriesMeta, setSeriesMeta } from './database'
+import { getConfig, setConfig, getItems, getItem, getExtras, clearStoredDirTimes, getTechInfo, getDurationsForCategory, setLastOpened, setWatched, getFinishedGames, setGameFinished, setGenre, getStats, getDbPath, rerootPaths, getFavourites, setFavourite, probeDrive, getAllPosterPaths, getEpisodePaths, getBookmarks, addBookmark, removeBookmark, getBookSettings, setBookSettings, getWatchlist, setWatching, markWatchChecked, getSeriesMeta, setSeriesMeta } from './database'
 import { watchKey } from './watchlistKey'
+import { gameKey } from './gameKey'
 import { lookupSeries } from './mangaUpdates'
 import { getEpubInfo, readEpubChapter } from './epubReader'
 import { scanLibrary, findPoster, findNamedPoster } from './scanner'
@@ -619,7 +620,16 @@ export function registerIpcHandlers(win: BrowserWindow): void {
 
   ipcMain.handle('library:getStats',        () => getStats())
   ipcMain.handle('library:getHome',         () => { ensureProgressWatch(); return getHomeData(resolveLibraryRoot()) })
-  ipcMain.handle('library:getItems',        (_event, category: string) => getItems(category))
+  ipcMain.handle('library:getItems',        (_event, category: string) => {
+    const items = getItems(category)
+    if (category !== 'games') return items
+    const root = resolveLibraryRoot()
+    const finished = getFinishedGames()
+    return (items as { filePath: string }[]).map((i) => {
+      const key = gameKey(root, i.filePath)
+      return key !== null && finished.has(key) ? { ...i, finished: true, finishedAt: finished.get(key) } : i
+    })
+  })
   ipcMain.handle('library:getItem',         (_event, id: number) => getItem(id))
   ipcMain.handle('library:getExtras',       (_event, seriesTitle: string, parentCategory?: string) => getExtras(seriesTitle, parentCategory))
   ipcMain.handle('library:getTechInfo',     (_event, filePath: string) => getTechInfo(filePath))
@@ -630,6 +640,15 @@ export function registerIpcHandlers(win: BrowserWindow): void {
   // ─── Last opened tracking ─────────────────────────────────────────────────
   ipcMain.handle('library:markOpened', (_event, filePath: string) => setLastOpened(filePath))
   ipcMain.handle('library:setWatched', (_event, filePath: string, watched: boolean) => setWatched(filePath, watched))
+
+  // Returns how the game stands now, for the page to show without a reload.
+  ipcMain.handle('library:setGameFinished', (_event, filePath: string, on: boolean) => {
+    const key = gameKey(resolveLibraryRoot(), filePath)
+    if (key === null) return { finished: false, finishedAt: null }
+    setGameFinished(key, filePath, on === true)
+    const now = getFinishedGames()
+    return { finished: now.has(key), finishedAt: now.get(key) ?? null }
+  })
 
   // ─── Genre editing (movies) ───────────────────────────────────────────────
   ipcMain.handle('library:setGenre', (_event, filePath: string, genre: string | null) => {

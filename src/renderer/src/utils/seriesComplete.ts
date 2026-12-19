@@ -1,7 +1,7 @@
 import { watchState } from './resume'
 
 /**
- * Whether a whole series has been gone through, for the "Series complete" dot
+ * Whether a whole series has been gone through, for the "Series complete" ribbon
  * on a listing card and the pill on the series page. Both call this so they
  * always agree.
  *
