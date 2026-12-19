@@ -71,6 +71,10 @@ const worst = (a: Status, b: Status): Status => {
   return rank[a] >= rank[b] ? a : b
 }
 
+/** "AMD Ryzen 7 9800X3D 8-Core Processor" without the parts that say nothing. */
+const cpuName = (model: string): string =>
+  model.replace(/\((R|TM)\)/gi, '').replace(/\s+(\d+-Core )?Processor\b|\s+CPU\b|\s*@.*$/gi, '').replace(/\s+/g, ' ').trim()
+
 /** A CPU row from a thread count and an optional instruction-set need. */
 function cpuRow(sys: SystemInfo, required: string, threadStatus: Status, needs: 'avx' | 'avx2' | null): CompareRow {
   let status = threadStatus
@@ -86,7 +90,7 @@ function cpuRow(sys: SystemInfo, required: string, threadStatus: Status, needs: 
   return {
     label:  'CPU',
     required,
-    actual: `${sys.cpuModel} (${sys.cpuCores} threads${featureNote})`,
+    actual: `${cpuName(sys.cpuModel)} (${sys.cpuCores} threads${featureNote})`,
     status
   }
 }
@@ -129,7 +133,7 @@ function pcRows(sys: SystemInfo, req: GameRequirements | null, bestGpu: GpuInfo 
   }
 
   if (!req || req.cpuThreads === null) {
-    rows.push({ label: 'CPU', required: req?.cpu ?? noSpecs, actual: `${sys.cpuModel} (${sys.cpuCores} threads)`, status: 'info' })
+    rows.push({ label: 'CPU', required: req?.cpu ?? noSpecs, actual: `${cpuName(sys.cpuModel)} (${sys.cpuCores} threads)`, status: 'info' })
   } else {
     // Thread count is a rough stand-in for the listed CPU: below it the game
     // may struggle, and well below it (under three quarters) it may not run.
@@ -149,13 +153,13 @@ function buildComparison(platform: string, sys: SystemInfo, req: GameRequirement
   const vramGB    = bestGpu ? Math.round(bestGpu.vramMB / 1024) : 0
   const isWindows = sys.platform === 'win32'
 
-  // OS check — only matters for Windows-only platforms
-  if (platform === 'xbox360' || platform === 'ps4') {
+  // Windows-only platforms: worth a row only where they can't run
+  if ((platform === 'xbox360' || platform === 'ps4') && !isWindows) {
     rows.push({
       label:    'OS',
       required: 'Windows only',
-      actual:   isWindows ? 'Windows' : sys.platform === 'darwin' ? 'macOS' : 'Linux',
-      status:   isWindows ? 'ok' : 'fail'
+      actual:   sys.platform === 'darwin' ? 'macOS' : 'Linux',
+      status:   'fail'
     })
   }
 
@@ -217,8 +221,8 @@ function buildComparison(platform: string, sys: SystemInfo, req: GameRequirement
 }
 
 const PLATFORM_WARNINGS: Record<string, string> = {
-  xbox360: 'Integrated graphics will not run Xbox 360 games. A dedicated NVIDIA or AMD GPU is required. Will not launch on Mac or Linux.',
-  ps4:     'PS4 emulation is experimental and very demanding. Only high-end machines should attempt this. Will not launch on Mac or Linux.'
+  xbox360: 'Needs a dedicated graphics card. Windows only.',
+  ps4:     'Experimental and very demanding. Windows only.'
 }
 
 interface PendingGame {
@@ -262,6 +266,15 @@ export default function GamesPage(): JSX.Element {
   useEffect(() => {
     return window.api.playback.onPlaytimeUpdate(() => reload())
   }, [reload])
+
+  // Finished marks changed on this page, over what the shelf loaded with: a
+  // reload would blank the grid and lose your place in it.
+  const [marks, setMarks] = useState<Record<string, GameFinished>>({})
+  const finishedOf = (i: { filePath?: string | null; finished?: boolean; finishedAt?: number | null }): GameFinished =>
+    marks[i.filePath ?? ''] ?? { finished: !!i.finished, finishedAt: i.finishedAt ?? null }
+  function setFinished(filePath: string, on: boolean): void {
+    void window.api.library.setGameFinished(filePath, on).then((now) => setMarks((m) => ({ ...m, [filePath]: now })))
+  }
 
   // Home asked for a game: open its launch modal once the shelf has loaded.
   // Closing it, or launching the game, goes back to Home.
@@ -317,9 +330,13 @@ export default function GamesPage(): JSX.Element {
           category="games"
           items={filtered.map((i) => ({
             ...i,
+            ...finishedOf(i),
             subtitle: i.platform ? (PLATFORM_LABELS[i.platform] ?? i.platform) : undefined
           }))}
           onSelect={handleSelect}
+          menuFor={(item) => item.filePath
+            ? [{ label: item.finished ? 'Mark as not finished' : 'Mark as finished', onClick: () => setFinished(item.filePath!, !item.finished) }]
+            : []}
           suspended={!!pending}
           emptyMessage="No games found. Add games to games/pc/ or games/roms/ and scan your library."
         />
@@ -333,6 +350,8 @@ export default function GamesPage(): JSX.Element {
           emulator={pending.platform === 'pc' ? null : (PLATFORM_EMULATOR[pending.platform] ?? null)}
           playtime={formatPlaytime(pending.playSeconds)}
           posterPath={pending.posterPath ?? null}
+          {...finishedOf(items.find((i) => i.filePath === pending.filePath) ?? pending)}
+          onFinished={(on) => setFinished(pending.filePath, on)}
           comparison={comparison}
           warning={warning}
           launchError={launchError}

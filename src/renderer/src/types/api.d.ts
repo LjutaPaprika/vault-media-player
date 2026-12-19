@@ -29,9 +29,14 @@ interface MediaCard {
   genre?: string | null
   subtitle?: string
   playSeconds?: number
-  /** Every entry gone through: shows the "Series complete" dot. */
+  /** Every entry gone through: shows the "Series complete" ribbon. */
   complete?: boolean
+  /** A game the user marked finished, and when (unix seconds; null when unknown). */
+  finished?: boolean
+  finishedAt?: number | null
 }
+
+interface GameFinished { finished: boolean; finishedAt: number | null }
 
 /** What MangaUpdates said about a series when last checked (see mangaUpdates.ts). */
 interface SeriesReleaseInfo {
@@ -291,6 +296,8 @@ interface Window {
       getStats: () => Promise<LibraryStats>
       getHome: () => Promise<HomeData>
       getItems: (category: string) => Promise<MediaItem[]>
+      /** Marks a game finished or not, and returns how it stands now. */
+      setGameFinished: (filePath: string, finished: boolean) => Promise<GameFinished>
       getItem: (id: number) => Promise<MediaItem | null>
       readImage: (filePath: string) => Promise<string | null>
       getExtras: (seriesTitle: string, parentCategory?: string) => Promise<MediaItem[]>

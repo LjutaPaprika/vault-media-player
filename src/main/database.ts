@@ -204,6 +204,14 @@ function getDb(): Database.Database {
       play_seconds INTEGER NOT NULL DEFAULT 0
     );
 
+    -- Games the user marked as finished, keyed by gameKey (gameKey.ts).
+    -- finished_at is when the game was last played at the time it was marked;
+    -- NULL when Vault never saw it played.
+    CREATE TABLE IF NOT EXISTS finished_games (
+      game_key    TEXT PRIMARY KEY,
+      finished_at INTEGER
+    );
+
     -- Legacy: artwork now lives in cache.db (see cacheDb.ts), and anything
     -- found here is moved there on startup, leaving the table empty. It is
     -- kept, not dropped, so an older build opening this library still finds
@@ -847,6 +855,27 @@ export function addPlaySeconds(filePath: string, seconds: number): void {
       ON CONFLICT(file_path) DO UPDATE SET play_seconds = play_seconds + excluded.play_seconds
     `)
     .run(filePath, Math.floor(seconds))
+}
+
+/** Finished games by gameKey, each with the date it carries (unix seconds, or null). */
+export function getFinishedGames(): Map<string, number | null> {
+  const rows = getDb().prepare('SELECT game_key AS key, finished_at AS at FROM finished_games').all() as { key: string; at: number | null }[]
+  return new Map(rows.map((r) => [r.key, r.at]))
+}
+
+/**
+ * Marks a game finished, dated by when it was last played: for a game just
+ * beaten that is today, and one beaten long ago doesn't claim to be.
+ */
+export function setGameFinished(key: string, filePath: string, finished: boolean): void {
+  if (!finished) {
+    getDb().prepare('DELETE FROM finished_games WHERE game_key = ?').run(key)
+    return
+  }
+  getDb()
+    .prepare(`INSERT OR IGNORE INTO finished_games (game_key, finished_at)
+              VALUES (?, (SELECT last_opened_at FROM media_items WHERE file_path = ?))`)
+    .run(key, filePath)
 }
 
 // Manual mark/unmark for episodes that were watched outside the app or whose

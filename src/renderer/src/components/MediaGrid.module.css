@@ -40,18 +40,6 @@
   position: relative;
 }
 
-.completeDot {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: var(--pill-last-watched);
-  box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.45), 0 0 8px color-mix(in srgb, var(--pill-last-watched) 65%, transparent);
-  pointer-events: none;
-}
-
 .poster img {
   width: 100%;
   height: 100%;

@@ -3,9 +3,11 @@ import PosterImage from './PosterImage'
 import LibraryArchiveModal from './LibraryArchiveModal'
 import { useAppStore } from '../store/appStore'
 import { usePadBack } from '../nav/hooks'
+import { useEscapeKey } from '../hooks/useEscapeKey'
 import { isPadMode } from '../nav/padNav'
 import { deriveArchiveRelPath } from '../utils/archivePath'
 import WatchedBar from './WatchedBar'
+import FinishedRibbon from './FinishedRibbon'
 import styles from './MediaGrid.module.css'
 
 export interface MediaCard {
@@ -22,6 +24,9 @@ export interface MediaCard {
   progress?: number | null
   /** Watched for new chapters: a small star on the poster. */
   starred?: boolean
+  /** A finished game: a gold ribbon across the poster's corner. */
+  finished?: boolean
+  finishedAt?: number | null
 }
 
 /** An extra right-click entry the page adds for a card. */
@@ -121,6 +126,8 @@ export default function MediaGrid({ items, onSelect, emptyMessage = 'No items fo
   // The controller moves over the cards with the app's pad navigator (src/renderer/src/nav), which remembers
   // the card per section (data-pad-id) and starts on the first (data-pad-default). B closes the menu.
   usePadBack(() => setContextMenu(null), contextMenu !== null)
+  // Esc closes the menu too, instead of also going back a page.
+  useEscapeKey(() => setContextMenu(null), contextMenu !== null)
 
   // When the keyboard enters the content zone, highlight the first card. Not when focus is already in the
   // content, and not with the controller, whose navigator picks the card (the one you came back from).
@@ -161,8 +168,9 @@ export default function MediaGrid({ items, onSelect, emptyMessage = 'No items fo
               ? <PosterImage filePath={item.posterPath} title={item.title} />
               : <div className={styles.placeholder}>{item.title.charAt(0)}</div>
             }
-            {item.complete && <span className={styles.completeDot} title="Series complete" />}
+            {item.complete && <FinishedRibbon kind="series" />}
             {item.starred && <span className={styles.starBadge} title="Watching for new chapters">★</span>}
+            {item.finished && <FinishedRibbon kind="game" />}
             {item.progress != null && item.progress > 0 && <WatchedBar fraction={item.progress} />}
           </div>
           <div className={styles.info}>

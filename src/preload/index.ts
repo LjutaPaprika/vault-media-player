@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('api', {
     getStats: () => ipcRenderer.invoke('library:getStats'),
     getHome: () => ipcRenderer.invoke('library:getHome'),
     getItems: (category: string) => ipcRenderer.invoke('library:getItems', category),
+    setGameFinished: (filePath: string, finished: boolean) => ipcRenderer.invoke('library:setGameFinished', filePath, finished),
     getItem: (id: number) => ipcRenderer.invoke('library:getItem', id),
     readImage: (filePath: string) => ipcRenderer.invoke('library:readImage', filePath),
     getExtras: (seriesTitle: string, parentCategory?: string) => ipcRenderer.invoke('library:getExtras', seriesTitle, parentCategory),
